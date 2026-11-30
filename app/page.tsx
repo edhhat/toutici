@@ -526,46 +526,52 @@ function parseCurrentEvents(html: string): NewsItem[] {
   return out;
 }
 
-/* Traduction en français via l’API Claude (clé : ANTHROPIC_API_KEY). Cache mémoire pour éviter de retraduire. */
+/* Traduction en français via Google Traduction.
+   - Avec GOOGLE_TRANSLATE_API_KEY : API officielle Cloud Translation.
+   - Sans clé : point d’accès public non officiel de Google Traduction (gratuit, sans garantie).
+   Cache mémoire pour éviter de retraduire. */
 const translationCache = new Map<string, { at: number; out: string[] }>();
 
 async function translateToFrench(texts: string[]): Promise<string[] | null> {
-  const key = process.env.ANTHROPIC_API_KEY;
-  if (!key || texts.length === 0) return null;
+  if (texts.length === 0) return null;
 
   const cacheKey = texts.join('\u0001');
   const hit = translationCache.get(cacheKey);
   if (hit && Date.now() - hit.at < 3_600_000) return hit.out;
 
+  const apiKey = process.env.GOOGLE_TRANSLATE_API_KEY;
+
   try {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-api-key': key,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model: 'claude-haiku-5-5',
-        max_tokens: 2500,
-        system:
-          'Tu es un traducteur de nouvelles. Traduis chaque texte anglais en français canadien, ton neutre de fil d’actualités, en gardant les noms propres et les sources entre parenthèses (comme Reuters) intacts. Réponds uniquement par un tableau JSON de chaînes, de même longueur et dans le même ordre que l’entrée, sans aucun autre texte.',
-        messages: [{ role: 'user', content: JSON.stringify(texts) }],
-      }),
-      signal: AbortSignal.timeout(9000),
-    });
-    if (!res.ok) return null;
+    let out: string[];
     /* eslint-disable @typescript-eslint/no-explicit-any */
-    const j: any = await res.json();
-    const raw = String(j?.content?.[0]?.text ?? '')
-      .replace(/^```(?:json)?/i, '')
-      .replace(/```$/, '')
-      .trim();
-    /* eslint-enable @typescript-eslint/no-explicit-any */
-    const out = JSON.parse(raw);
-    if (!Array.isArray(out) || out.length !== texts.length || out.some((x) => typeof x !== 'string' || !x.trim())) {
-      return null;
+    if (apiKey) {
+      const res = await fetch(
+        `https://translation.googleapis.com/language/translate/v2?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ q: texts, source: 'en', target: 'fr', format: 'text' }),
+          signal: AbortSignal.timeout(9000),
+        }
+      );
+      if (!res.ok) return null;
+      const j: any = await res.json();
+      out = (j?.data?.translations ?? []).map((t: any) => String(t?.translatedText ?? ''));
+    } else {
+      out = await Promise.all(
+        texts.map(async (text) => {
+          const res = await fetch(
+            `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=fr&dt=t&q=${encodeURIComponent(text)}`,
+            { signal: AbortSignal.timeout(9000) }
+          );
+          if (!res.ok) throw new Error('translate failed');
+          const j: any = await res.json();
+          return (j?.[0] ?? []).map((seg: any) => String(seg?.[0] ?? '')).join('');
+        })
+      );
     }
+    /* eslint-enable @typescript-eslint/no-explicit-any */
+    if (out.length !== texts.length || out.some((x) => !x.trim())) return null;
     translationCache.set(cacheKey, { at: Date.now(), out });
     return out;
   } catch {
@@ -573,7 +579,32 @@ async function translateToFrench(texts: string[]): Promise<string[] | null> {
   }
 }
 
+/* « Topics in the news » (sujets chauds) : modèle {{In the news}} de Wikipédia en anglais */
+async function getHotTopics(): Promise<NewsItem[]> {
+  try {
+    const res = await fetch(
+      `https://en.wikipedia.org/w/api.php?action=parse&text=${encodeURIComponent('{{In the news}}')}&contentmodel=wikitext&title=Main_Page&prop=text&format=json&formatversion=2`,
+      { headers: WIKI_HEADERS, next: { revalidate: 600 } }
+    );
+    if (!res.ok) return [];
+    /* eslint-disable @typescript-eslint/no-explicit-any */
+    const json: any = await res.json();
+    /* eslint-enable @typescript-eslint/no-explicit-any */
+    return parseCurrentEvents(String(json?.parse?.text ?? ''))
+      .map((n) => ({
+        ...n,
+        // retire les mentions de photo : « (pictured) », « (leader X pictured) »
+        text: n.text.replace(/\s*\([^()]*\bpictured\b[^()]*\)/gi, '').replace(/\s+([,.;:])/g, '$1'),
+      }))
+      .slice(0, 4);
+  } catch {
+    return [];
+  }
+}
+
 interface WorldNews {
+  /** Sujets chauds, affichés au-dessus */
+  hot: NewsItem[];
   items: NewsItem[];
   /** Ex. « 14 h 32 » (ou « 28 nov. à 14 h 32 » si la page n’est pas celle d’aujourd’hui) */
   updatedLabel: string | null;
@@ -582,6 +613,7 @@ interface WorldNews {
 }
 
 async function getWorldNews(): Promise<WorldNews> {
+  const hot = await getHotTopics();
   const tzOpts = { timeZone: 'America/Toronto' } as const;
   for (const back of [0, 1, 2]) {
     try {
@@ -631,14 +663,17 @@ async function getWorldNews(): Promise<WorldNews> {
         /* l’heure est facultative */
       }
       /* eslint-enable @typescript-eslint/no-explicit-any */
-      const fr = await translateToFrench(items.map((n) => n.text));
-      if (fr) return { items: items.map((n, i) => ({ ...n, text: fr[i] })), updatedLabel, translated: true };
-      return { items, updatedLabel, translated: false };
+      const fr = await translateToFrench([...hot, ...items].map((n) => n.text));
+      if (fr) {
+        const tr = (list: NewsItem[], offset: number) => list.map((n, i) => ({ ...n, text: fr[offset + i] }));
+        return { hot: tr(hot, 0), items: tr(items, hot.length), updatedLabel, translated: true };
+      }
+      return { hot, items, updatedLabel, translated: false };
     } catch {
       /* on essaie la veille */
     }
   }
-  return { items: [], updatedLabel: null, translated: false };
+  return { hot, items: [], updatedLabel: null, translated: false };
 }
 
 /* ---------- Style ---------- */
@@ -862,6 +897,32 @@ export default async function HomePage() {
                 </span>
               )}
             </div>
+            {newsData.hot.length > 0 && (
+              <div className="mt-6 rounded-2xl border border-white/15 bg-white/5 p-4 sm:p-5">
+                <span className="text-xs font-bold uppercase tracking-wider" style={{ color: ACCENT }}>
+                  Sujets chauds
+                </span>
+                <ul className="mt-3 space-y-3">
+                  {newsData.hot.map((n, i) => (
+                    <li key={n.url + i}>
+                      <a
+                        href={n.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex gap-3 text-base font-medium leading-snug transition hover:text-[#8fd0ff] sm:text-lg"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="mt-2 h-2 w-2 shrink-0 rounded-full"
+                          style={{ background: ACCENT }}
+                        />
+                        <span lang={newsData.translated ? 'fr' : 'en'}>{n.text}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {news.length > 0 ? (
               <ol className="mt-6 divide-y divide-white/10">
                 {news.map((n, i) => (
@@ -881,7 +942,7 @@ export default async function HomePage() {
                 ))}
               </ol>
             ) : (
-              <p className="mt-6 text-blue-200/80">Aucune actualité pour le moment.</p>
+              newsData.hot.length === 0 && <p className="mt-6 text-blue-200/80">Aucune actualité pour le moment.</p>
             )}
             <p className="mt-5 text-xs text-blue-200/60">
               Source :{' '}
