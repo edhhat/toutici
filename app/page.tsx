@@ -2,7 +2,7 @@
 import VisitorCounter from '@/components/VisitorCounter';
 import HomeSearch from './components/HomeSearch';
 import HeroPhotos, { type HeroPhoto } from './components/HeroPhotos';
-import WorldLive, { type NewsItem, type Quake, type WorldCity } from './components/WorldLive';
+import type { NewsItem } from './components/WorldLive';
 
 export const runtime = 'edge';
 
@@ -245,6 +245,8 @@ async function getNhlSummary(): Promise<NhlSummary | null> {
       .filter(
         (g) =>
           (g.gameState === 'FINAL' || g.gameState === 'OFF') &&
+          // dernières 24 h (début du match + ~3 h de durée)
+          Date.now() - new Date(g.startTimeUTC).getTime() <= 27 * 3_600_000 &&
           typeof g.awayTeam?.score === 'number' &&
           typeof g.homeTeam?.score === 'number'
       )
@@ -476,76 +478,6 @@ async function getWorldNews(): Promise<NewsItem[]> {
   return [];
 }
 
-/* Séismes M4,5+ des dernières 24 h : USGS (domaine public) */
-async function getQuakes(): Promise<Quake[]> {
-  try {
-    const res = await fetch(
-      'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson',
-      { next: { revalidate: 300 } }
-    );
-    if (!res.ok) return [];
-    /* eslint-disable @typescript-eslint/no-explicit-any */
-    const json: any = await res.json();
-    return (json.features ?? [])
-      .map((f: any): Quake | null => {
-        const c = f.geometry?.coordinates;
-        const pr = f.properties;
-        if (!Array.isArray(c) || typeof pr?.mag !== 'number') return null;
-        return {
-          id: String(f.id),
-          mag: pr.mag,
-          place: String(pr.place ?? 'Lieu inconnu'),
-          time: Number(pr.time),
-          lat: Number(c[1]),
-          lon: Number(c[0]),
-          url: String(pr.url ?? 'https://earthquake.usgs.gov'),
-        };
-      })
-      .filter((q: Quake | null): q is Quake => q !== null);
-    /* eslint-enable @typescript-eslint/no-explicit-any */
-  } catch {
-    return [];
-  }
-}
-
-const WORLD_CITIES = [
-  { name: 'Paris', q: 'Paris,FR', link: 'Paris' },
-  { name: 'Londres', q: 'London,GB', link: 'London' },
-  { name: 'New York', q: 'New York,US', link: 'New York' },
-  { name: 'Los Angeles', q: 'Los Angeles,US', link: 'Los Angeles' },
-  { name: 'Tokyo', q: 'Tokyo,JP', link: 'Tokyo' },
-  { name: 'Sydney', q: 'Sydney,AU', link: 'Sydney' },
-  { name: 'Dubaï', q: 'Dubai,AE', link: 'Dubai' },
-  { name: 'Rio de Janeiro', q: 'Rio de Janeiro,BR', link: 'Rio de Janeiro' },
-];
-
-async function getWorldCities(apiKey: string | undefined): Promise<WorldCity[]> {
-  if (!apiKey) return [];
-  const results = await Promise.all(
-    WORLD_CITIES.map(async (c): Promise<WorldCity | null> => {
-      try {
-        const res = await fetch(
-          `https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(c.q)}&units=metric&lang=fr&appid=${apiKey}`,
-          { next: { revalidate: 600 } }
-        );
-        if (!res.ok) return null;
-        const d = await res.json();
-        return {
-          name: c.name,
-          link: c.link,
-          temp: Math.round(d.main.temp),
-          icon: d.weather?.[0]?.icon ?? '01d',
-          description: d.weather?.[0]?.description ?? '',
-          tz: Number(d.timezone ?? 0),
-        };
-      } catch {
-        return null;
-      }
-    })
-  );
-  return results.filter((r): r is WorldCity => r !== null);
-}
-
 /* ---------- Style ---------- */
 const HOME_CSS = `
 @keyframes tici-marquee { from { transform: translateX(0) } to { transform: translateX(-50%) } }
@@ -594,14 +526,12 @@ export default async function HomePage() {
   const apiKey =
     process.env.OPENWEATHER_API_KEY || process.env.NEXT_PUBLIC_OPENWEATHER_API_KEY;
 
-  const [cities, tileCities, nhl, photos, news, quakes, worldCities] = await Promise.all([
+  const [cities, tileCities, nhl, photos, news] = await Promise.all([
     getCitiesNow(apiKey),
     getCitiesNow(apiKey, TILE_CITIES, true),
     getNhlSummary(),
     getHeroPhotos(),
     getWorldNews(),
-    getQuakes(),
-    getWorldCities(apiKey),
   ]);
 
   const tileList = tileCities;
@@ -669,30 +599,43 @@ export default async function HomePage() {
         </div>
       )}
 
-      {/* Derniers résultats LNH */}
+      {/* Derniers résultats LNH (24 h), défilants */}
       {nhl && nhl.results.length > 0 && (
         <a
           href="/nhl"
-          aria-label="Derniers résultats de la LNH"
-          className="relative z-10 block border-b border-white/15 bg-[#0a2a66]/80 text-base text-blue-50 backdrop-blur transition hover:bg-[#0d3380]/80 sm:text-lg"
+          aria-label="Résultats de la LNH des dernières 24 heures"
+          className="relative z-10 flex items-center overflow-hidden border-b border-white/15 bg-[#0a2a66]/80 text-base text-blue-50 backdrop-blur transition hover:bg-[#0d3380]/80 sm:text-lg"
         >
-          <div className="mx-auto flex max-w-7xl items-center gap-8 overflow-x-auto whitespace-nowrap px-4 py-3.5 [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden">
-            <span className="shrink-0 text-sm font-bold uppercase tracking-wider sm:text-base" style={{ color: ACCENT }}>
-              LNH · Derniers résultats
-            </span>
-            {nhl.results.map((r) => {
-              const awayWon = r.awayScore > r.homeScore;
-              return (
-                <span key={r.id} className="shrink-0 tabular-nums">
-                  <span className={awayWon ? 'font-bold text-white' : 'text-blue-200/70'}>{r.away}</span>{' '}
-                  <span className="font-semibold">
-                    {r.awayScore}–{r.homeScore}
-                  </span>{' '}
-                  <span className={awayWon ? 'text-blue-200/70' : 'font-bold text-white'}>{r.home}</span>
-                  {r.suffix && <span className="ml-1 text-blue-200/60">({r.suffix})</span>}
-                </span>
-              );
-            })}
+          <span
+            className="relative z-10 shrink-0 bg-[#0a2a66] px-4 py-3.5 text-sm font-bold uppercase tracking-wider shadow-[8px_0_12px_-4px_rgba(4,16,48,0.9)] sm:px-6 sm:text-base"
+            style={{ color: ACCENT }}
+          >
+            LNH · 24 h
+          </span>
+          <div className="min-w-0 flex-1 overflow-hidden py-3.5">
+            <div className="tici-marquee" style={{ animationDuration: '35s' }}>
+              {[0, 1].map((dup) => (
+                <div
+                  key={dup}
+                  className="flex min-w-[100vw] shrink-0 items-center justify-around gap-10 pr-10"
+                  aria-hidden={dup === 1}
+                >
+                  {nhl.results.map((r) => {
+                    const awayWon = r.awayScore > r.homeScore;
+                    return (
+                      <span key={`${dup}-${r.id}`} className="whitespace-nowrap tabular-nums">
+                        <span className={awayWon ? 'font-bold text-white' : 'text-blue-200/70'}>{r.away}</span>{' '}
+                        <span className="font-semibold">
+                          {r.awayScore}–{r.homeScore}
+                        </span>{' '}
+                        <span className={awayWon ? 'text-blue-200/70' : 'font-bold text-white'}>{r.home}</span>
+                        {r.suffix && <span className="ml-1 text-blue-200/60">({r.suffix})</span>}
+                      </span>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
           </div>
         </a>
       )}
@@ -748,12 +691,49 @@ export default async function HomePage() {
         {/* Grille bento */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
           {/* Le monde en direct */}
-          <WorldLive
-            news={news}
-            quakes={quakes}
-            cities={worldCities}
-            className="lg:col-span-8 lg:row-span-2"
-          />
+          <section className={`${tile} lg:col-span-8`} aria-label="Le monde en direct">
+            <div className="flex items-center gap-3">
+              <span className="tici-pulse h-3 w-3 rounded-full bg-red-500" />
+              <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">Le monde en direct</h2>
+            </div>
+            {news.length > 0 ? (
+              <ol className="mt-6 divide-y divide-white/10">
+                {news.map((n, i) => (
+                  <li key={n.url + i}>
+                    <a
+                      href={n.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex gap-4 py-3 text-base leading-snug transition hover:text-[#8fd0ff]"
+                    >
+                      <span className="w-6 shrink-0 text-sm tabular-nums text-blue-200/60">
+                        {String(i + 1).padStart(2, '0')}
+                      </span>
+                      <span>{n.text}</span>
+                    </a>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="mt-6 text-blue-200/80">Aucune actualité pour le moment.</p>
+            )}
+            <p className="mt-5 text-xs text-blue-200/60">
+              Source :{' '}
+              <a href="https://fr.wikipedia.org" target="_blank" rel="noopener noreferrer" className="underline hover:text-white">
+                Wikipédia
+              </a>{' '}
+              (rubrique « À la une »), texte sous licence{' '}
+              <a
+                href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline hover:text-white"
+              >
+                CC BY-SA 4.0
+              </a>
+              . Chaque ligne mène à l’article.
+            </p>
+          </section>
 
           {/* Villes du Québec : même taille pour toutes */}
           {tileList.length > 0 ? (
