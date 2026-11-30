@@ -190,6 +190,43 @@ interface NhlSummary {
   results: NhlResult[];
 }
 
+/** Noms complets des équipes (clé : abréviation de l’API de la LNH) */
+const NHL_NAMES: Record<string, string> = {
+  ANA: 'Ducks d’Anaheim',
+  BOS: 'Bruins de Boston',
+  BUF: 'Sabres de Buffalo',
+  CGY: 'Flames de Calgary',
+  CAR: 'Hurricanes de la Caroline',
+  CHI: 'Blackhawks de Chicago',
+  COL: 'Avalanche du Colorado',
+  CBJ: 'Blue Jackets de Columbus',
+  DAL: 'Stars de Dallas',
+  DET: 'Red Wings de Detroit',
+  EDM: 'Oilers d’Edmonton',
+  FLA: 'Panthers de la Floride',
+  LAK: 'Kings de Los Angeles',
+  MIN: 'Wild du Minnesota',
+  MTL: 'Canadiens de Montréal',
+  NSH: 'Predators de Nashville',
+  NJD: 'Devils du New Jersey',
+  NYI: 'Islanders de New York',
+  NYR: 'Rangers de New York',
+  OTT: 'Sénateurs d’Ottawa',
+  PHI: 'Flyers de Philadelphie',
+  PIT: 'Penguins de Pittsburgh',
+  SEA: 'Kraken de Seattle',
+  SJS: 'Sharks de San Jose',
+  STL: 'Blues de St. Louis',
+  TBL: 'Lightning de Tampa Bay',
+  TOR: 'Maple Leafs de Toronto',
+  UTA: 'Mammoth de l’Utah',
+  VAN: 'Canucks de Vancouver',
+  VGK: 'Golden Knights de Vegas',
+  WSH: 'Capitals de Washington',
+  WPG: 'Jets de Winnipeg',
+};
+const nhlName = (abbrev: string) => NHL_NAMES[abbrev] ?? abbrev;
+
 function periodShort(n: number | null, type: string): string {
   if (type === 'OT') return 'Prol.';
   if (type === 'SO') return 'TB';
@@ -624,11 +661,11 @@ export default async function HomePage() {
                     const awayWon = r.awayScore > r.homeScore;
                     return (
                       <span key={`${dup}-${r.id}`} className="whitespace-nowrap tabular-nums">
-                        <span className={awayWon ? 'font-bold text-white' : 'text-blue-200/70'}>{r.away}</span>{' '}
+                        <span className={awayWon ? 'font-bold text-white' : 'text-blue-200/70'}>{nhlName(r.away)}</span>{' '}
                         <span className="font-semibold">
                           {r.awayScore}–{r.homeScore}
                         </span>{' '}
-                        <span className={awayWon ? 'text-blue-200/70' : 'font-bold text-white'}>{r.home}</span>
+                        <span className={awayWon ? 'text-blue-200/70' : 'font-bold text-white'}>{nhlName(r.home)}</span>
                         {r.suffix && <span className="ml-1 text-blue-200/60">({r.suffix})</span>}
                       </span>
                     );
@@ -674,14 +711,10 @@ export default async function HomePage() {
               <span className="inline-block rounded-full border border-white/15 bg-[#041030]/40 px-3 py-1 text-xs font-medium text-blue-100 backdrop-blur">
                 {dateLabel}
               </span>
-              <h1 className="mt-4 text-3xl font-semibold leading-[1] tracking-[-0.04em] sm:text-4xl lg:text-5xl">
-                Météo. Hockey.
-                <br />
-                <span style={{ color: ACCENT }}>Maintenant.</span>
-              </h1>
+              {/* Titre masqué visuellement, gardé pour l’accessibilité et le référencement */}
+              <h1 className="sr-only">ToutIci : Météo. Hockey. Maintenant.</h1>
               <p className="mt-3 max-w-md text-sm text-blue-50 sm:text-base">
-                <span className="font-semibold text-white">Tout ici, tout de suite.</span>{' '}
-                Du Québec au Canada, jusqu’au reste du monde.
+                <span className="font-semibold text-white">Tout ici, tout de suite.</span>
               </p>
             </div>
             <HomeSearch />
