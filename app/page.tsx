@@ -485,28 +485,69 @@ function stripHtmlText(s: string): string {
     .trim();
 }
 
-/* Actualités : rubrique « À la une » de Wikipédia en français (texte CC BY-SA 4.0) */
+/* Actualités du jour : Portal:Current events de Wikipédia en anglais (texte CC BY-SA 4.0) */
+const CURRENT_EVENTS_PORTAL = 'https://en.wikipedia.org/wiki/Portal:Current_events';
+
+/** Texte brut d’un fragment HTML de Wikipédia (entités numériques comprises) */
+function currentEventsText(html: string): string {
+  return stripHtmlText(
+    html
+      .replace(/<sup[\s\S]*?<\/sup>/g, '')
+      .replace(/<style[\s\S]*?<\/style>/g, '')
+      .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+  ).replace(/\(\s+/g, '(');
+}
+
+/** Extrait les éléments de liste « feuilles » (sans sous-liste) du HTML de la page du jour */
+function parseCurrentEvents(html: string): NewsItem[] {
+  const out: NewsItem[] = [];
+  const stack: { start: number; hasChild: boolean }[] = [];
+  const re = /<(\/?)(li|ul)\b[^>]*>/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html)) !== null) {
+    const closing = m[1] === '/';
+    const tag = m[2];
+    if (tag === 'ul' && !closing && stack.length > 0) stack[stack.length - 1].hasChild = true;
+    if (tag === 'li' && !closing) stack.push({ start: m.index + m[0].length, hasChild: false });
+    if (tag === 'li' && closing) {
+      const li = stack.pop();
+      if (li && !li.hasChild) {
+        const frag = html.slice(li.start, m.index);
+        const text = currentEventsText(frag);
+        const href = frag.match(/<a\b[^>]*href="(\/wiki\/[^"#?]+)"/)?.[1];
+        if (text.length > 40) {
+          out.push({ text, url: href ? `https://en.wikipedia.org${href}` : CURRENT_EVENTS_PORTAL });
+        }
+      }
+    }
+  }
+  return out;
+}
+
 async function getWorldNews(): Promise<NewsItem[]> {
-  for (const back of [0, 1]) {
+  for (const back of [0, 1, 2]) {
     try {
       const d = new Date(Date.now() - back * 86_400_000);
-      const day = `${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${String(d.getUTCDate()).padStart(2, '0')}`;
-      const res = await fetch(`https://fr.wikipedia.org/api/rest_v1/feed/featured/${day}`, {
-        headers: WIKI_HEADERS,
-        next: { revalidate: 600 },
-      });
+      const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/Toronto',
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+      }).formatToParts(d);
+      const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+      const page = `Portal:Current_events/${get('year')}_${get('month')}_${get('day')}`;
+      const res = await fetch(
+        `https://en.wikipedia.org/w/api.php?action=parse&page=${encodeURIComponent(page)}&prop=text&format=json&formatversion=2&redirects=1`,
+        { headers: WIKI_HEADERS, next: { revalidate: 600 } }
+      );
       if (!res.ok) continue;
       /* eslint-disable @typescript-eslint/no-explicit-any */
       const json: any = await res.json();
-      const items: NewsItem[] = (json.news ?? [])
-        .map((n: any) => {
-          const text = stripHtmlText(String(n.story ?? ''));
-          const url = n.links?.[0]?.content_urls?.desktop?.page ?? 'https://fr.wikipedia.org';
-          return { text, url: String(url) };
-        })
-        .filter((n: NewsItem) => n.text.length > 10)
-        .slice(0, 8);
+      const html = String(json?.parse?.text ?? '');
       /* eslint-enable @typescript-eslint/no-explicit-any */
+      const items = parseCurrentEvents(html).slice(0, 8);
       if (items.length > 0) return items;
     } catch {
       /* on essaie la veille */
@@ -742,7 +783,7 @@ export default async function HomePage() {
                       <span className="w-6 shrink-0 text-sm tabular-nums text-blue-200/60">
                         {String(i + 1).padStart(2, '0')}
                       </span>
-                      <span>{n.text}</span>
+                      <span lang="en">{n.text}</span>
                     </a>
                   </li>
                 ))}
@@ -752,10 +793,15 @@ export default async function HomePage() {
             )}
             <p className="mt-5 text-xs text-blue-200/60">
               Source :{' '}
-              <a href="https://fr.wikipedia.org" target="_blank" rel="noopener noreferrer" className="underline hover:text-white">
-                Wikipédia
+              <a
+                href="https://en.wikipedia.org/wiki/Portal:Current_events"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline hover:text-white"
+              >
+                Wikipedia, Portal: Current events
               </a>{' '}
-              (rubrique « À la une »), texte sous licence{' '}
+              (anglais), texte sous licence{' '}
               <a
                 href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr"
                 target="_blank"
