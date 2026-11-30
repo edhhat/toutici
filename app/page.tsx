@@ -733,6 +733,7 @@ async function getWorldNews(): Promise<WorldNews> {
 interface QuebecNewsItem {
   title: string;
   url: string;
+  image: string | null;
   timeLabel: string | null;
   source: string;
 }
@@ -747,6 +748,22 @@ function decodeXmlEntities(s: string): string {
     .replace(/&gt;/g, '>')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function extractRssImage(block: string): string | null {
+  const patterns = [
+    /<enclosure\b[^>]*url=["']([^"']+)["']/i,
+    /<media:(?:content|thumbnail)\b[^>]*url=["']([^"']+)["']/i,
+    /<img\b[^>]*src=["']([^"']+)["']/i,
+  ];
+
+  for (const re of patterns) {
+    const match = block.match(re)?.[1];
+    if (match && /^https?:\/\//i.test(match)) {
+      return match.replace(/&amp;/g, '&');
+    }
+  }
+  return null;
 }
 
 function parseRssItems(xml: string, source: string, limit = 8): QuebecNewsItem[] {
@@ -776,7 +793,13 @@ function parseRssItems(xml: string, source: string, limit = 8): QuebecNewsItem[]
       }
     }
 
-    items.push({ title, url, timeLabel, source });
+    items.push({
+      title,
+      url,
+      image: extractRssImage(block),
+      timeLabel,
+      source,
+    });
   }
   return items;
 }
@@ -1027,24 +1050,38 @@ export default async function HomePage() {
                 </span>
               </div>
 
-              <ul className="mt-5 grid grid-cols-1 gap-x-8 divide-y divide-white/10 lg:grid-cols-2 lg:divide-y-0">
+              <ul className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
                 {quebecNews.map((item, i) => (
-                  <li key={item.url + i} className="lg:border-b lg:border-white/10">
+                  <li key={item.url + i}>
                     <a
                       href={item.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex items-baseline gap-3 py-3 text-base leading-snug transition hover:text-[#8fd0ff]"
+                      className="group flex items-center gap-4 rounded-2xl border border-white/10 bg-white/5 p-3 transition hover:border-[#8fd0ff]/50 hover:bg-white/10"
                     >
-                      {item.timeLabel && (
-                        <span
-                          className="w-14 shrink-0 text-xs font-semibold tabular-nums"
-                          style={{ color: ACCENT }}
-                        >
-                          {item.timeLabel}
-                        </span>
+                      {item.image && (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={item.image}
+                          alt=""
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          className="h-20 w-28 shrink-0 rounded-xl bg-white/5 object-cover"
+                        />
                       )}
-                      <span>{item.title}</span>
+                      <div className="min-w-0 flex-1">
+                        {item.timeLabel && (
+                          <span
+                            className="mb-1 block text-xs font-semibold tabular-nums"
+                            style={{ color: ACCENT }}
+                          >
+                            {item.timeLabel}
+                          </span>
+                        )}
+                        <span className="line-clamp-3 text-sm font-medium leading-snug transition group-hover:text-[#8fd0ff] sm:text-base">
+                          {item.title}
+                        </span>
+                      </div>
                     </a>
                   </li>
                 ))}
