@@ -12,7 +12,7 @@ export const metadata = {
     'Tout ici, tout de suite. Météo des villes du Québec et du Canada, carte météo du Québec, LNH en direct et actualités du monde.',
 };
 
-const ACCENT = '#c8ff3d';
+const ACCENT = '#8fd0ff';
 
 /* ---------- Logo ---------- */
 function ToutIciLogo() {
@@ -173,10 +173,21 @@ interface NhlRow {
   live: boolean;
 }
 
+interface NhlResult {
+  id: number;
+  away: string;
+  home: string;
+  awayScore: number;
+  homeScore: number;
+  /** '', 'Prol.' ou 'TB' */
+  suffix: string;
+}
+
 interface NhlSummary {
   total: number;
   live: number;
   rows: NhlRow[];
+  results: NhlResult[];
 }
 
 function periodShort(n: number | null, type: string): string {
@@ -230,7 +241,26 @@ async function getNhlSummary(): Promise<NhlSummary | null> {
         };
       });
 
-    return { total: games.length, live: games.filter(isLive).length, rows };
+    const results: NhlResult[] = games
+      .filter(
+        (g) =>
+          (g.gameState === 'FINAL' || g.gameState === 'OFF') &&
+          typeof g.awayTeam?.score === 'number' &&
+          typeof g.homeTeam?.score === 'number'
+      )
+      .sort((a, b) => String(b.startTimeUTC).localeCompare(String(a.startTimeUTC)))
+      .slice(0, 10)
+      .map((g) => ({
+        id: g.id,
+        away: g.awayTeam.abbrev ?? '',
+        home: g.homeTeam.abbrev ?? '',
+        awayScore: g.awayTeam.score,
+        homeScore: g.homeTeam.score,
+        suffix:
+          g.gameOutcome?.lastPeriodType === 'OT' ? 'Prol.' : g.gameOutcome?.lastPeriodType === 'SO' ? 'TB' : '',
+      }));
+
+    return { total: games.length, live: games.filter(isLive).length, rows, results };
     /* eslint-enable @typescript-eslint/no-explicit-any */
   } catch {
     return null;
@@ -534,8 +564,8 @@ const HOME_CSS = `
 `;
 
 const tile =
-  'relative overflow-hidden rounded-[28px] border border-white/10 bg-[#111113] p-6 sm:p-8';
-const tileLink = `${tile} group block transition duration-300 hover:border-[#c8ff3d]/60 hover:bg-[#151517]`;
+  'relative overflow-hidden rounded-[28px] border border-white/15 bg-[#0b2350]/85 p-6 backdrop-blur-md sm:p-8';
+const tileLink = `${tile} group block transition duration-300 hover:border-[#8fd0ff]/70 hover:bg-[#123674]/90`;
 
 function Arrow() {
   return (
@@ -590,7 +620,7 @@ export default async function HomePage() {
   const fmtTemp = (n: number) => `${n}°`;
 
   return (
-    <main className="relative min-h-screen bg-[#09090b] text-zinc-100">
+    <main className="relative min-h-screen bg-[#06173a] text-white">
       <style>{HOME_CSS}</style>
 
       {/* Photo en arrière-plan de toute la page */}
@@ -598,7 +628,7 @@ export default async function HomePage() {
         <HeroPhotos photos={photos} />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#09090b]/55 via-[#09090b]/75 to-[#09090b]/90"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0a2a66]/50 via-[#06173a]/75 to-[#041030]/92"
         />
       </div>
 
@@ -611,7 +641,7 @@ export default async function HomePage() {
       {/* Bandeau défilant */}
       {cities.length > 0 && (
         <div
-          className="relative z-10 overflow-hidden border-b border-white/10 bg-black/60 py-2.5 text-xs text-zinc-300"
+          className="relative z-10 overflow-hidden border-b border-white/15 bg-[#041030]/80 py-2.5 text-xs text-blue-100"
           aria-label="Températures actuelles au Québec"
         >
           <div className="tici-marquee">
@@ -623,7 +653,7 @@ export default async function HomePage() {
                     href={`/meteo/${encodeURIComponent(c.name)}`}
                     className="whitespace-nowrap hover:text-white"
                   >
-                    <span className="text-zinc-500">{c.name}</span>{' '}
+                    <span className="text-blue-200/60">{c.name}</span>{' '}
                     <span className="font-semibold tabular-nums" style={{ color: ACCENT }}>
                       {fmtTemp(c.temp)}
                     </span>
@@ -641,6 +671,34 @@ export default async function HomePage() {
         </div>
       )}
 
+      {/* Derniers résultats LNH */}
+      {nhl && nhl.results.length > 0 && (
+        <a
+          href="/nhl"
+          aria-label="Derniers résultats de la LNH"
+          className="relative z-10 block border-b border-white/15 bg-[#0a2a66]/80 text-xs text-blue-50 backdrop-blur transition hover:bg-[#0d3380]/80"
+        >
+          <div className="mx-auto flex max-w-7xl items-center gap-5 overflow-x-auto whitespace-nowrap px-4 py-2 [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden">
+            <span className="shrink-0 font-semibold uppercase tracking-wider" style={{ color: ACCENT }}>
+              LNH · Derniers résultats
+            </span>
+            {nhl.results.map((r) => {
+              const awayWon = r.awayScore > r.homeScore;
+              return (
+                <span key={r.id} className="shrink-0 tabular-nums">
+                  <span className={awayWon ? 'font-bold text-white' : 'text-blue-200/70'}>{r.away}</span>{' '}
+                  <span className="font-semibold">
+                    {r.awayScore}–{r.homeScore}
+                  </span>{' '}
+                  <span className={awayWon ? 'text-blue-200/70' : 'font-bold text-white'}>{r.home}</span>
+                  {r.suffix && <span className="ml-1 text-blue-200/60">({r.suffix})</span>}
+                </span>
+              );
+            })}
+          </div>
+        </a>
+      )}
+
       <div className="relative z-10 mx-auto w-full max-w-7xl px-4 pb-12 pt-6 sm:px-6">
         {/* En-tête */}
         <header className="flex items-center justify-between gap-4 pb-6">
@@ -648,12 +706,12 @@ export default async function HomePage() {
             <ToutIciLogo />
           </a>
           <nav aria-label="Navigation principale" className="flex items-center gap-1 text-sm font-medium">
-            <a href="/quebec" className="rounded-full px-4 py-2 text-zinc-300 transition hover:bg-white/10 hover:text-white">
+            <a href="/quebec" className="rounded-full px-4 py-2 text-blue-100 transition hover:bg-white/10 hover:text-white">
               Québec
             </a>
             <a
               href="/nhl"
-              className="flex items-center gap-2 rounded-full px-4 py-2 text-zinc-300 transition hover:bg-white/10 hover:text-white"
+              className="flex items-center gap-2 rounded-full px-4 py-2 text-blue-100 transition hover:bg-white/10 hover:text-white"
             >
               LNH
               {nhl && nhl.live > 0 && <span className="tici-pulse h-2 w-2 rounded-full bg-red-500" />}
@@ -672,7 +730,7 @@ export default async function HomePage() {
           )}
           <div className="relative z-10 grid items-end gap-6 lg:grid-cols-2 lg:gap-12">
             <div>
-              <span className="inline-block rounded-full border border-white/15 bg-black/30 px-3 py-1 text-xs font-medium text-zinc-300 backdrop-blur">
+              <span className="inline-block rounded-full border border-white/15 bg-[#041030]/40 px-3 py-1 text-xs font-medium text-blue-100 backdrop-blur">
                 {dateLabel}
               </span>
               <h1 className="mt-4 text-3xl font-semibold leading-[1] tracking-[-0.04em] sm:text-4xl lg:text-5xl">
@@ -680,7 +738,7 @@ export default async function HomePage() {
                 <br />
                 <span style={{ color: ACCENT }}>Maintenant.</span>
               </h1>
-              <p className="mt-3 max-w-md text-sm text-zinc-200 sm:text-base">
+              <p className="mt-3 max-w-md text-sm text-blue-50 sm:text-base">
                 <span className="font-semibold text-white">Tout ici, tout de suite.</span>{' '}
                 Du Québec au Canada, jusqu’au reste du monde.
               </p>
@@ -702,7 +760,7 @@ export default async function HomePage() {
           {/* Villes du Québec : même taille pour toutes */}
           {tileList.length > 0 ? (
             <section className={`${tile} lg:col-span-4`} aria-label="Météo des grandes villes du Québec">
-              <div className="flex items-center justify-between text-xs font-medium text-zinc-400">
+              <div className="flex items-center justify-between text-xs font-medium text-blue-200/80">
                 <span>Maintenant</span>
                 <span>Demain</span>
               </div>
@@ -711,7 +769,7 @@ export default async function HomePage() {
                   <li key={c.name}>
                     <a
                       href={`/meteo/${encodeURIComponent(c.name)}`}
-                      className="flex items-center gap-2 py-3 transition hover:text-[#c8ff3d]"
+                      className="flex items-center gap-2 py-3 transition hover:text-[#8fd0ff]"
                     >
                       <span className="min-w-0 flex-1 truncate text-xl font-semibold">{c.name}</span>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -737,12 +795,12 @@ export default async function HomePage() {
                               className="h-9 w-9 shrink-0"
                             />
                             <span className="text-sm tabular-nums leading-tight">
-                              <span className="block font-semibold text-zinc-100">{fmtTemp(c.tomorrow.max)}</span>
-                              <span className="block text-zinc-500">{fmtTemp(c.tomorrow.min)}</span>
+                              <span className="block font-semibold text-white">{fmtTemp(c.tomorrow.max)}</span>
+                              <span className="block text-blue-200/60">{fmtTemp(c.tomorrow.min)}</span>
                             </span>
                           </>
                         ) : (
-                          <span className="text-zinc-600">–</span>
+                          <span className="text-blue-200/40">–</span>
                         )}
                       </span>
                     </a>
@@ -752,21 +810,21 @@ export default async function HomePage() {
             </section>
           ) : (
             <div className={`${tile} flex items-center lg:col-span-4`}>
-              <p className="text-zinc-400">Cherche une ville pour voir sa météo.</p>
+              <p className="text-blue-200/80">Cherche une ville pour voir sa météo.</p>
             </div>
           )}
 
           {/* LNH */}
           <a href="/nhl" className={`${tileLink} lg:col-span-4`}>
             <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-zinc-400">LNH</span>
+              <span className="text-sm font-medium text-blue-200/80">LNH</span>
               {nhl && nhl.live > 0 ? (
                 <span className="inline-flex items-center gap-2 rounded-full bg-red-500/15 px-3 py-1 text-xs font-semibold text-red-300">
                   <span className="tici-pulse h-1.5 w-1.5 rounded-full bg-red-500" />
                   {nhl.live} en direct
                 </span>
               ) : nhl && nhl.total > 0 ? (
-                <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-zinc-300">
+                <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-blue-100">
                   {nhl.total} match{nhl.total > 1 ? 's' : ''} aujourd’hui
                 </span>
               ) : null}
@@ -778,21 +836,21 @@ export default async function HomePage() {
                   <li key={r.id} className="flex items-center justify-between gap-3 text-sm tabular-nums">
                     <span className="font-semibold">
                       {r.away}
-                      <span className={r.live ? 'mx-2 text-white' : 'mx-2 text-zinc-300'}>
+                      <span className={r.live ? 'mx-2 text-white' : 'mx-2 text-blue-100'}>
                         {r.awayScore !== null && r.homeScore !== null
                           ? `${r.awayScore} – ${r.homeScore}`
                           : 'vs'}
                       </span>
                       {r.home}
                     </span>
-                    <span className={r.live ? 'font-semibold text-red-300' : 'text-zinc-500'}>
+                    <span className={r.live ? 'font-semibold text-red-300' : 'text-blue-200/60'}>
                       {r.status}
                     </span>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="mt-4 text-sm text-zinc-400">Aucun match aujourd’hui.</p>
+              <p className="mt-4 text-sm text-blue-200/80">Aucun match aujourd’hui.</p>
             )}
 
             <span className="mt-6 inline-flex items-center gap-2 text-sm font-semibold" style={{ color: ACCENT }}>
@@ -804,13 +862,13 @@ export default async function HomePage() {
           <a href="/quebec" className={`${tileLink} lg:col-span-7`}>
             <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
               <div className="flex-1">
-                <span className="text-sm font-medium text-zinc-400">Carte météo</span>
+                <span className="text-sm font-medium text-blue-200/80">Carte météo</span>
                 <h2 className="mt-2 text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
                   Tout le Québec
                   <br />
                   en un coup d’œil.
                 </h2>
-                <p className="mt-3 max-w-sm text-sm text-zinc-400">
+                <p className="mt-3 max-w-sm text-sm text-blue-200/80">
                   Températures min et max de Montréal jusqu’au Nunavik, pour aujourd’hui et les
                   4 prochains jours.
                 </p>
@@ -826,10 +884,10 @@ export default async function HomePage() {
                 aria-label="Carte stylisée du Québec avec les températures de Montréal, Québec et Saguenay"
               >
                 {MAP_EXTRA_DOTS.map(([lat, lon]) => (
-                  <circle key={`${lat}-${lon}`} cx={px(lon)} cy={py(lat)} r="3" fill="#3f3f46" />
+                  <circle key={`${lat}-${lon}`} cx={px(lon)} cy={py(lat)} r="3" fill="#3b5fa0" />
                 ))}
                 {HOME_CITIES.map((c) => (
-                  <circle key={c.name} cx={px(c.lon)} cy={py(c.lat)} r="4" fill="#71717a" />
+                  <circle key={c.name} cx={px(c.lon)} cy={py(c.lat)} r="4" fill="#7fa6e0" />
                 ))}
                 {cities
                   .filter((c) => ['Montréal', 'Québec', 'Saguenay'].includes(c.name))
@@ -861,13 +919,13 @@ export default async function HomePage() {
           {/* Autres villes du Québec */}
           {others.length > 0 && (
             <section className={`${tile} lg:col-span-5`} aria-label="Autres villes du Québec">
-              <span className="text-sm font-medium text-zinc-400">Ailleurs au Québec</span>
+              <span className="text-sm font-medium text-blue-200/80">Ailleurs au Québec</span>
               <ul className="mt-3 divide-y divide-white/10">
                 {others.map((c) => (
                   <li key={c.name}>
                     <a
                       href={`/meteo/${encodeURIComponent(c.name)}`}
-                      className="group flex items-center gap-3 py-2.5 transition hover:text-[#c8ff3d]"
+                      className="group flex items-center gap-3 py-2.5 transition hover:text-[#8fd0ff]"
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
@@ -879,7 +937,7 @@ export default async function HomePage() {
                       />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-base font-medium">{c.name}</span>
-                        <span className="block truncate text-xs capitalize text-zinc-500">{c.description}</span>
+                        <span className="block truncate text-xs capitalize text-blue-200/60">{c.description}</span>
                       </span>
                       <span className="text-2xl font-semibold tracking-[-0.03em] tabular-nums">
                         {fmtTemp(c.temp)}
@@ -893,14 +951,14 @@ export default async function HomePage() {
         </div>
 
         {/* Pied de page */}
-        <div className="mt-12 text-center text-zinc-500">
+        <div className="mt-12 text-center text-blue-200/60">
           <VisitorCounter />
         </div>
 
-        <footer className="mt-6 border-t border-white/10 pt-6 text-center text-xs leading-relaxed text-zinc-500">
+        <footer className="mt-6 border-t border-white/10 pt-6 text-center text-xs leading-relaxed text-blue-200/60">
           <nav
             aria-label="Liens du pied de page"
-            className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm text-zinc-400"
+            className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm text-blue-200/80"
           >
             <a href="/" className="hover:text-white">Accueil</a>
             <a href="/quebec" className="hover:text-white">Météo Québec</a>
