@@ -66,6 +66,7 @@ const HOME_CITIES = [
 
 /** Villes affichées sous Montréal dans la tuile météo, par ordre de population (recensement 2021) */
 const TILE_CITIES = [
+  { name: 'Montréal', q: 'Montréal,CA', lat: 45.5, lon: -73.57 },
   { name: 'Québec', q: 'Québec,CA', lat: 46.81, lon: -71.21 },
   { name: 'Laval', q: 'Laval,CA', lat: 45.61, lon: -73.71 },
   { name: 'Gatineau', q: 'Gatineau,CA', lat: 45.48, lon: -75.7 },
@@ -91,11 +92,44 @@ interface CityNow {
   feels: number;
   icon: string;
   description: string;
+  tomorrow?: { min: number; max: number; icon: string } | null;
+}
+
+/** Prévision de demain (min / max / icône de jour) via l'API 5 jours d'OpenWeather */
+async function getTomorrow(
+  q: string,
+  apiKey: string
+): Promise<{ min: number; max: number; icon: string } | null> {
+  try {
+    const res = await fetch(
+      `https://api.openweathermap.org/data/2.5/forecast?q=${encodeURIComponent(q)}&units=metric&lang=fr&appid=${apiKey}`,
+      { next: { revalidate: 1800 } }
+    );
+    if (!res.ok) return null;
+    /* eslint-disable @typescript-eslint/no-explicit-any */
+    const d: any = await res.json();
+    const tz = Number(d.city?.timezone ?? 0) * 1000;
+    const localDay = (ms: number) => new Date(ms + tz).toISOString().slice(0, 10);
+    const target = localDay(Date.now() + 86_400_000);
+    const entries: any[] = (d.list ?? []).filter((e: any) => localDay(e.dt * 1000) === target);
+    if (entries.length === 0) return null;
+    const hourOf = (e: any) => new Date(e.dt * 1000 + tz).getUTCHours();
+    const mid = [...entries].sort((a, b) => Math.abs(hourOf(a) - 13) - Math.abs(hourOf(b) - 13))[0];
+    return {
+      min: Math.round(Math.min(...entries.map((e) => e.main.temp_min))),
+      max: Math.round(Math.max(...entries.map((e) => e.main.temp_max))),
+      icon: String(mid.weather?.[0]?.icon ?? '01d').replace('n', 'd'),
+    };
+    /* eslint-enable @typescript-eslint/no-explicit-any */
+  } catch {
+    return null;
+  }
 }
 
 async function getCitiesNow(
   apiKey: string | undefined,
-  list: { name: string; q: string; lat: number; lon: number }[] = HOME_CITIES
+  list: { name: string; q: string; lat: number; lon: number }[] = HOME_CITIES,
+  withTomorrow = false
 ): Promise<CityNow[]> {
   if (!apiKey) return [];
 
@@ -108,6 +142,7 @@ async function getCitiesNow(
         );
         if (!res.ok) return null;
         const d = await res.json();
+        const tomorrow = withTomorrow ? await getTomorrow(c.q, apiKey) : undefined;
         return {
           name: c.name,
           lat: c.lat,
@@ -116,6 +151,7 @@ async function getCitiesNow(
           feels: Math.round(d.main.feels_like),
           icon: d.weather?.[0]?.icon ?? '01d',
           description: d.weather?.[0]?.description ?? '',
+          tomorrow,
         };
       } catch {
         return null;
@@ -530,7 +566,7 @@ export default async function HomePage() {
 
   const [cities, tileCities, nhl, photos, news, quakes, worldCities] = await Promise.all([
     getCitiesNow(apiKey),
-    getCitiesNow(apiKey, TILE_CITIES),
+    getCitiesNow(apiKey, TILE_CITIES, true),
     getNhlSummary(),
     getHeroPhotos(),
     getWorldNews(),
@@ -663,61 +699,57 @@ export default async function HomePage() {
             className="lg:col-span-8 lg:row-span-2"
           />
 
-          {/* Montréal en grand + villes proches */}
-          {featured ? (
-            <div
-              className={`${tile} lg:col-span-4`}
-              style={{ background: 'linear-gradient(160deg, #1b1d22 0%, #111113 60%)' }}
-            >
-              <a href={`/meteo/${encodeURIComponent(featured.name)}`} className="group block">
-                <div className="flex items-start justify-between">
-                  <span className="text-sm font-medium text-zinc-400">{featured.name}</span>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={`https://openweathermap.org/img/wn/${featured.icon}@2x.png`}
-                    alt=""
-                    width={72}
-                    height={72}
-                    className="-mr-2 -mt-3 h-[72px] w-[72px]"
-                  />
-                </div>
-                <div className="mt-2 text-8xl font-semibold leading-none tracking-[-0.06em] tabular-nums">
-                  {fmtTemp(featured.temp)}
-                </div>
-                <p className="mt-3 text-sm capitalize text-zinc-400">
-                  {featured.description} · ressenti {fmtTemp(featured.feels)}
-                </p>
-                <span className="mt-4 inline-flex items-center gap-2 text-sm font-semibold" style={{ color: ACCENT }}>
-                  Prévisions détaillées <Arrow />
-                </span>
-              </a>
-
-              {tileList.length > 0 && (
-                <ul className="mt-5 divide-y divide-white/10 border-t border-white/10">
-                  {tileList.map((c) => (
-                    <li key={c.name}>
-                      <a
-                        href={`/meteo/${encodeURIComponent(c.name)}`}
-                        className="flex items-center gap-3 py-2 transition hover:text-[#c8ff3d]"
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={`https://openweathermap.org/img/wn/${c.icon}.png`}
-                          alt=""
-                          width={32}
-                          height={32}
-                          className="h-8 w-8 shrink-0"
-                        />
-                        <span className="min-w-0 flex-1 truncate text-base font-medium">{c.name}</span>
-                        <span className="text-xl font-semibold tracking-[-0.03em] tabular-nums">
-                          {fmtTemp(c.temp)}
-                        </span>
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
+          {/* Villes du Québec : même taille pour toutes */}
+          {tileList.length > 0 ? (
+            <section className={`${tile} lg:col-span-4`} aria-label="Météo des grandes villes du Québec">
+              <div className="flex items-center justify-between text-xs font-medium text-zinc-400">
+                <span>Maintenant</span>
+                <span>Demain</span>
+              </div>
+              <ul className="mt-2 divide-y divide-white/10">
+                {tileList.map((c) => (
+                  <li key={c.name}>
+                    <a
+                      href={`/meteo/${encodeURIComponent(c.name)}`}
+                      className="flex items-center gap-2 py-3 transition hover:text-[#c8ff3d]"
+                    >
+                      <span className="min-w-0 flex-1 truncate text-xl font-semibold">{c.name}</span>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={`https://openweathermap.org/img/wn/${c.icon}@2x.png`}
+                        alt={c.description}
+                        width={56}
+                        height={56}
+                        className="h-14 w-14 shrink-0"
+                      />
+                      <span className="w-14 text-right text-3xl font-semibold tracking-[-0.04em] tabular-nums">
+                        {fmtTemp(c.temp)}
+                      </span>
+                      <span className="flex w-[84px] shrink-0 items-center justify-end gap-1.5 border-l border-white/10 pl-3">
+                        {c.tomorrow ? (
+                          <>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={`https://openweathermap.org/img/wn/${c.tomorrow.icon}.png`}
+                              alt=""
+                              width={36}
+                              height={36}
+                              className="h-9 w-9 shrink-0"
+                            />
+                            <span className="text-sm tabular-nums leading-tight">
+                              <span className="block font-semibold text-zinc-100">{fmtTemp(c.tomorrow.max)}</span>
+                              <span className="block text-zinc-500">{fmtTemp(c.tomorrow.min)}</span>
+                            </span>
+                          </>
+                        ) : (
+                          <span className="text-zinc-600">–</span>
+                        )}
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
           ) : (
             <div className={`${tile} flex items-center lg:col-span-4`}>
               <p className="text-zinc-400">Cherche une ville pour voir sa météo.</p>
