@@ -526,34 +526,119 @@ function parseCurrentEvents(html: string): NewsItem[] {
   return out;
 }
 
-async function getWorldNews(): Promise<NewsItem[]> {
+/* Traduction en français via l’API Claude (clé : ANTHROPIC_API_KEY). Cache mémoire pour éviter de retraduire. */
+const translationCache = new Map<string, { at: number; out: string[] }>();
+
+async function translateToFrench(texts: string[]): Promise<string[] | null> {
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (!key || texts.length === 0) return null;
+
+  const cacheKey = texts.join('\u0001');
+  const hit = translationCache.get(cacheKey);
+  if (hit && Date.now() - hit.at < 3_600_000) return hit.out;
+
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-api-key': key,
+        'anthropic-version': '2023-06-01',
+      },
+      body: JSON.stringify({
+        model: 'claude-haiku-5-5',
+        max_tokens: 2500,
+        system:
+          'Tu es un traducteur de nouvelles. Traduis chaque texte anglais en français canadien, ton neutre de fil d’actualités, en gardant les noms propres et les sources entre parenthèses (comme Reuters) intacts. Réponds uniquement par un tableau JSON de chaînes, de même longueur et dans le même ordre que l’entrée, sans aucun autre texte.',
+        messages: [{ role: 'user', content: JSON.stringify(texts) }],
+      }),
+      signal: AbortSignal.timeout(9000),
+    });
+    if (!res.ok) return null;
+    /* eslint-disable @typescript-eslint/no-explicit-any */
+    const j: any = await res.json();
+    const raw = String(j?.content?.[0]?.text ?? '')
+      .replace(/^```(?:json)?/i, '')
+      .replace(/```$/, '')
+      .trim();
+    /* eslint-enable @typescript-eslint/no-explicit-any */
+    const out = JSON.parse(raw);
+    if (!Array.isArray(out) || out.length !== texts.length || out.some((x) => typeof x !== 'string' || !x.trim())) {
+      return null;
+    }
+    translationCache.set(cacheKey, { at: Date.now(), out });
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+interface WorldNews {
+  items: NewsItem[];
+  /** Ex. « 14 h 32 » (ou « 28 nov. à 14 h 32 » si la page n’est pas celle d’aujourd’hui) */
+  updatedLabel: string | null;
+  /** true si les textes ont été traduits en français */
+  translated: boolean;
+}
+
+async function getWorldNews(): Promise<WorldNews> {
+  const tzOpts = { timeZone: 'America/Toronto' } as const;
   for (const back of [0, 1, 2]) {
     try {
       const d = new Date(Date.now() - back * 86_400_000);
       const parts = new Intl.DateTimeFormat('en-US', {
-        timeZone: 'America/Toronto',
+        ...tzOpts,
         year: 'numeric',
         month: 'long',
         day: 'numeric',
       }).formatToParts(d);
       const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
       const page = `Portal:Current_events/${get('year')}_${get('month')}_${get('day')}`;
-      const res = await fetch(
-        `https://en.wikipedia.org/w/api.php?action=parse&page=${encodeURIComponent(page)}&prop=text&format=json&formatversion=2&redirects=1`,
-        { headers: WIKI_HEADERS, next: { revalidate: 600 } }
-      );
-      if (!res.ok) continue;
+      const base = 'https://en.wikipedia.org/w/api.php';
+
       /* eslint-disable @typescript-eslint/no-explicit-any */
+      const [res, revRes] = await Promise.all([
+        fetch(`${base}?action=parse&page=${encodeURIComponent(page)}&prop=text&format=json&formatversion=2&redirects=1`, {
+          headers: WIKI_HEADERS,
+          next: { revalidate: 600 },
+        }),
+        fetch(
+          `${base}?action=query&prop=revisions&rvprop=timestamp&titles=${encodeURIComponent(page)}&format=json&formatversion=2&redirects=1`,
+          { headers: WIKI_HEADERS, next: { revalidate: 600 } }
+        ),
+      ]);
+      if (!res.ok) continue;
       const json: any = await res.json();
-      const html = String(json?.parse?.text ?? '');
+      const items = parseCurrentEvents(String(json?.parse?.text ?? '')).slice(0, 8);
+      if (items.length === 0) continue;
+
+      let updatedLabel: string | null = null;
+      try {
+        if (revRes.ok) {
+          const rj: any = await revRes.json();
+          const ts: string | undefined = rj?.query?.pages?.[0]?.revisions?.[0]?.timestamp;
+          if (ts) {
+            const t = new Date(ts);
+            const hm = new Intl.DateTimeFormat('fr-CA', { ...tzOpts, hour: 'numeric', minute: '2-digit' }).format(t);
+            const dayKey = (x: Date) => new Intl.DateTimeFormat('en-CA', tzOpts).format(x);
+            updatedLabel =
+              dayKey(t) === dayKey(new Date())
+                ? hm
+                : `${new Intl.DateTimeFormat('fr-CA', { ...tzOpts, day: 'numeric', month: 'short' }).format(t)} à ${hm}`;
+          }
+        }
+      } catch {
+        /* l’heure est facultative */
+      }
       /* eslint-enable @typescript-eslint/no-explicit-any */
-      const items = parseCurrentEvents(html).slice(0, 8);
-      if (items.length > 0) return items;
+      const fr = await translateToFrench(items.map((n) => n.text));
+      if (fr) return { items: items.map((n, i) => ({ ...n, text: fr[i] })), updatedLabel, translated: true };
+      return { items, updatedLabel, translated: false };
     } catch {
       /* on essaie la veille */
     }
   }
-  return [];
+  return { items: [], updatedLabel: null, translated: false };
 }
 
 /* ---------- Style ---------- */
@@ -604,7 +689,7 @@ export default async function HomePage() {
   const apiKey =
     process.env.OPENWEATHER_API_KEY || process.env.NEXT_PUBLIC_OPENWEATHER_API_KEY;
 
-  const [cities, tileCities, nhl, photos, news] = await Promise.all([
+  const [cities, tileCities, nhl, photos, newsData] = await Promise.all([
     getCitiesNow(apiKey),
     getCitiesNow(apiKey, TILE_CITIES, true),
     getNhlSummary(),
@@ -613,6 +698,7 @@ export default async function HomePage() {
   ]);
 
   const tileList = tileCities;
+  const news = newsData.items;
 
   const now = new Date();
   const dateLong = new Intl.DateTimeFormat('fr-CA', {
@@ -769,6 +855,12 @@ export default async function HomePage() {
             <div className="flex items-center gap-3">
               <span className="tici-pulse h-3 w-3 rounded-full bg-red-500" />
               <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">Le monde en direct</h2>
+              {newsData.updatedLabel && (
+                <span className="ml-auto whitespace-nowrap text-xs text-blue-200/70 sm:text-sm">
+                  Mis à jour {newsData.updatedLabel.includes('à') ? 'le ' : 'à '}
+                  {newsData.updatedLabel}
+                </span>
+              )}
             </div>
             {news.length > 0 ? (
               <ol className="mt-6 divide-y divide-white/10">
@@ -783,7 +875,7 @@ export default async function HomePage() {
                       <span className="w-6 shrink-0 text-sm tabular-nums text-blue-200/60">
                         {String(i + 1).padStart(2, '0')}
                       </span>
-                      <span lang="en">{n.text}</span>
+                      <span lang={newsData.translated ? 'fr' : 'en'}>{n.text}</span>
                     </a>
                   </li>
                 ))}
@@ -801,7 +893,7 @@ export default async function HomePage() {
               >
                 Wikipedia, Portal: Current events
               </a>{' '}
-              (anglais), texte sous licence{' '}
+              ({newsData.translated ? 'anglais, traduit automatiquement' : 'anglais'}), texte sous licence{' '}
               <a
                 href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr"
                 target="_blank"
