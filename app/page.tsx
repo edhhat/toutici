@@ -64,6 +64,17 @@ const HOME_CITIES = [
   { name: 'Trois-Rivières', q: 'Trois-Rivières,CA', lat: 46.35, lon: -72.55 },
 ];
 
+/** Villes affichées sous Montréal dans la tuile météo, par ordre de population (recensement 2021) */
+const TILE_CITIES = [
+  { name: 'Québec', q: 'Québec,CA', lat: 46.81, lon: -71.21 },
+  { name: 'Laval', q: 'Laval,CA', lat: 45.61, lon: -73.71 },
+  { name: 'Gatineau', q: 'Gatineau,CA', lat: 45.48, lon: -75.7 },
+  { name: 'Longueuil', q: 'Longueuil,CA', lat: 45.53, lon: -73.52 },
+  { name: 'Sherbrooke', q: 'Sherbrooke,CA', lat: 45.4, lon: -71.89 },
+  { name: 'Lévis', q: 'Lévis,CA', lat: 46.8, lon: -71.18 },
+  { name: 'Saguenay', q: 'Saguenay,CA', lat: 48.43, lon: -71.07 },
+];
+
 /** Points décoratifs supplémentaires pour dessiner le Québec sur la carte */
 const MAP_EXTRA_DOTS: [number, number][] = [
   [62.2, -75.64], [61.6, -71.95], [60.02, -70.03], [58.45, -78.1], [58.1, -68.4],
@@ -82,11 +93,14 @@ interface CityNow {
   description: string;
 }
 
-async function getCitiesNow(apiKey: string | undefined): Promise<CityNow[]> {
+async function getCitiesNow(
+  apiKey: string | undefined,
+  list: { name: string; q: string; lat: number; lon: number }[] = HOME_CITIES
+): Promise<CityNow[]> {
   if (!apiKey) return [];
 
   const results = await Promise.all(
-    HOME_CITIES.map(async (c): Promise<CityNow | null> => {
+    list.map(async (c): Promise<CityNow | null> => {
       try {
         const res = await fetch(
           `https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(c.q)}&units=metric&lang=fr&appid=${apiKey}`,
@@ -514,8 +528,9 @@ export default async function HomePage() {
   const apiKey =
     process.env.OPENWEATHER_API_KEY || process.env.NEXT_PUBLIC_OPENWEATHER_API_KEY;
 
-  const [cities, nhl, photos, news, quakes, worldCities] = await Promise.all([
+  const [cities, tileCities, nhl, photos, news, quakes, worldCities] = await Promise.all([
     getCitiesNow(apiKey),
+    getCitiesNow(apiKey, TILE_CITIES),
     getNhlSummary(),
     getHeroPhotos(),
     getWorldNews(),
@@ -525,6 +540,7 @@ export default async function HomePage() {
 
   const featured = cities.find((c) => c.name === 'Montréal') ?? null;
   const others = cities.filter((c) => c !== featured);
+  const tileList = tileCities;
 
   const now = new Date();
   const dateLong = new Intl.DateTimeFormat('fr-CA', {
@@ -540,6 +556,15 @@ export default async function HomePage() {
   return (
     <main className="relative min-h-screen bg-[#09090b] text-zinc-100">
       <style>{HOME_CSS}</style>
+
+      {/* Photo en arrière-plan de toute la page */}
+      <div className="fixed inset-0 z-0 overflow-hidden">
+        <HeroPhotos photos={photos} />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#09090b]/55 via-[#09090b]/75 to-[#09090b]/90"
+        />
+      </div>
 
       {/* Grain */}
       <div
@@ -601,8 +626,7 @@ export default async function HomePage() {
         </header>
 
         {/* Bandeau titre + recherche, avec les photos */}
-        <section className={`${tile} mb-4`} aria-label="Recherche">
-          <HeroPhotos photos={photos} />
+        <section className="relative mb-6 py-2 sm:py-4" aria-label="Recherche">
           {photos.length === 0 && (
             <div
               aria-hidden="true"
@@ -610,17 +634,17 @@ export default async function HomePage() {
               style={{ background: `radial-gradient(circle, ${ACCENT}33 0%, transparent 70%)` }}
             />
           )}
-          <div className="relative z-10 grid items-end gap-8 pt-8 lg:grid-cols-2 lg:gap-12">
+          <div className="relative z-10 grid items-end gap-6 lg:grid-cols-2 lg:gap-12">
             <div>
               <span className="inline-block rounded-full border border-white/15 bg-black/30 px-3 py-1 text-xs font-medium text-zinc-300 backdrop-blur">
                 {dateLabel}
               </span>
-              <h1 className="mt-5 text-4xl font-semibold leading-[0.98] tracking-[-0.04em] sm:text-6xl lg:text-7xl">
+              <h1 className="mt-4 text-3xl font-semibold leading-[1] tracking-[-0.04em] sm:text-4xl lg:text-5xl">
                 Météo. Hockey.
                 <br />
                 <span style={{ color: ACCENT }}>Maintenant.</span>
               </h1>
-              <p className="mt-4 max-w-md text-base text-zinc-300 sm:text-lg">
+              <p className="mt-3 max-w-md text-sm text-zinc-200 sm:text-base">
                 <span className="font-semibold text-white">Tout ici, tout de suite.</span>{' '}
                 Du Québec au Canada, jusqu’au reste du monde.
               </p>
@@ -639,34 +663,61 @@ export default async function HomePage() {
             className="lg:col-span-8 lg:row-span-2"
           />
 
-          {/* Montréal en grand */}
+          {/* Montréal en grand + villes proches */}
           {featured ? (
-            <a
-              href={`/meteo/${encodeURIComponent(featured.name)}`}
-              className={`${tileLink} lg:col-span-4`}
+            <div
+              className={`${tile} lg:col-span-4`}
               style={{ background: 'linear-gradient(160deg, #1b1d22 0%, #111113 60%)' }}
             >
-              <div className="flex items-start justify-between">
-                <span className="text-sm font-medium text-zinc-400">{featured.name}</span>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={`https://openweathermap.org/img/wn/${featured.icon}@2x.png`}
-                  alt=""
-                  width={72}
-                  height={72}
-                  className="-mr-2 -mt-3 h-[72px] w-[72px]"
-                />
-              </div>
-              <div className="mt-2 text-8xl font-semibold leading-none tracking-[-0.06em] tabular-nums">
-                {fmtTemp(featured.temp)}
-              </div>
-              <p className="mt-3 text-sm capitalize text-zinc-400">
-                {featured.description} · ressenti {fmtTemp(featured.feels)}
-              </p>
-              <span className="mt-6 inline-flex items-center gap-2 text-sm font-semibold" style={{ color: ACCENT }}>
-                Prévisions détaillées <Arrow />
-              </span>
-            </a>
+              <a href={`/meteo/${encodeURIComponent(featured.name)}`} className="group block">
+                <div className="flex items-start justify-between">
+                  <span className="text-sm font-medium text-zinc-400">{featured.name}</span>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={`https://openweathermap.org/img/wn/${featured.icon}@2x.png`}
+                    alt=""
+                    width={72}
+                    height={72}
+                    className="-mr-2 -mt-3 h-[72px] w-[72px]"
+                  />
+                </div>
+                <div className="mt-2 text-8xl font-semibold leading-none tracking-[-0.06em] tabular-nums">
+                  {fmtTemp(featured.temp)}
+                </div>
+                <p className="mt-3 text-sm capitalize text-zinc-400">
+                  {featured.description} · ressenti {fmtTemp(featured.feels)}
+                </p>
+                <span className="mt-4 inline-flex items-center gap-2 text-sm font-semibold" style={{ color: ACCENT }}>
+                  Prévisions détaillées <Arrow />
+                </span>
+              </a>
+
+              {tileList.length > 0 && (
+                <ul className="mt-5 divide-y divide-white/10 border-t border-white/10">
+                  {tileList.map((c) => (
+                    <li key={c.name}>
+                      <a
+                        href={`/meteo/${encodeURIComponent(c.name)}`}
+                        className="flex items-center gap-3 py-2 transition hover:text-[#c8ff3d]"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={`https://openweathermap.org/img/wn/${c.icon}.png`}
+                          alt=""
+                          width={32}
+                          height={32}
+                          className="h-8 w-8 shrink-0"
+                        />
+                        <span className="min-w-0 flex-1 truncate text-base font-medium">{c.name}</span>
+                        <span className="text-xl font-semibold tracking-[-0.03em] tabular-nums">
+                          {fmtTemp(c.temp)}
+                        </span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           ) : (
             <div className={`${tile} flex items-center lg:col-span-4`}>
               <p className="text-zinc-400">Cherche une ville pour voir sa météo.</p>
