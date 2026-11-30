@@ -7,9 +7,9 @@ import type { NewsItem } from './components/WorldLive';
 export const runtime = 'edge';
 
 export const metadata = {
-  title: 'ToutIci · Météo, carte du Québec et LNH en direct',
+  title: 'ToutIci · Météo, carte du Québec, actualités et LNH en direct',
   description:
-    'Tout ici, tout de suite. Météo des villes du Québec et du Canada, carte météo du Québec, LNH en direct et actualités du monde.',
+    'Tout ici, tout de suite. Météo des villes du Québec et du Canada, carte météo du Québec, LNH en direct et actualités du Québec et du monde.',
 };
 
 const ACCENT = '#8fd0ff';
@@ -729,6 +729,81 @@ async function getWorldNews(): Promise<WorldNews> {
   return { hot, items: [], updatedLabel: null, translated: false };
 }
 
+/* ---------- Le Québec en direct (RSS Radio-Canada / La Presse) ---------- */
+interface QuebecNewsItem {
+  title: string;
+  url: string;
+  timeLabel: string | null;
+  source: string;
+}
+
+function decodeXmlEntities(s: string): string {
+  return s
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#0?39;|&apos;/g, '’')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function parseRssItems(xml: string, source: string, limit = 8): QuebecNewsItem[] {
+  const items: QuebecNewsItem[] = [];
+  const itemRe = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
+  let m: RegExpExecArray | null;
+
+  while ((m = itemRe.exec(xml)) !== null && items.length < limit) {
+    const block = m[1];
+    const titleRaw = block.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1];
+    const linkRaw = block.match(/<link\b[^>]*>([\s\S]*?)<\/link>/i)?.[1];
+    const dateRaw = block.match(/<pubDate\b[^>]*>([\s\S]*?)<\/pubDate>/i)?.[1];
+
+    const title = titleRaw ? decodeXmlEntities(titleRaw) : '';
+    const url = linkRaw ? decodeXmlEntities(linkRaw) : '';
+    if (!title || !url) continue;
+
+    let timeLabel: string | null = null;
+    if (dateRaw) {
+      const d = new Date(dateRaw.trim());
+      if (!Number.isNaN(d.getTime())) {
+        timeLabel = new Intl.DateTimeFormat('fr-CA', {
+          hour: 'numeric',
+          minute: '2-digit',
+          timeZone: 'America/Toronto',
+        }).format(d);
+      }
+    }
+
+    items.push({ title, url, timeLabel, source });
+  }
+  return items;
+}
+
+async function getQuebecNews(): Promise<QuebecNewsItem[]> {
+  const feeds = [
+    { url: 'https://ici.radio-canada.ca/rss/4175', source: 'Radio-Canada' },
+    { url: 'https://www.lapresse.ca/actualites/rss', source: 'La Presse' },
+  ];
+
+  for (const feed of feeds) {
+    try {
+      const res = await fetch(feed.url, {
+        headers: { 'User-Agent': 'ToutIci/1.0 (https://toutici.ca)' },
+        next: { revalidate: 300 },
+      });
+      if (!res.ok) continue;
+      const xml = await res.text();
+      const items = parseRssItems(xml, feed.source, 8);
+      if (items.length > 0) return items;
+    } catch {
+      /* passe au flux suivant */
+    }
+  }
+  return [];
+}
+
 /* ---------- Style ---------- */
 const HOME_CSS = `
 @keyframes tici-marquee { from { transform: translateX(0) } to { transform: translateX(-50%) } }
@@ -777,12 +852,13 @@ export default async function HomePage() {
   const apiKey =
     process.env.OPENWEATHER_API_KEY || process.env.NEXT_PUBLIC_OPENWEATHER_API_KEY;
 
-  const [cities, tileCities, nhl, photos, newsData] = await Promise.all([
+  const [cities, tileCities, nhl, photos, newsData, quebecNews] = await Promise.all([
     getCitiesNow(apiKey),
     getCitiesNow(apiKey, TILE_CITIES, true),
     getNhlSummary(),
     getHeroPhotos(),
     getWorldNews(),
+    getQuebecNews(),
   ]);
 
   const tileList = tileCities;
@@ -938,6 +1014,44 @@ export default async function HomePage() {
 
         {/* Grille bento */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          {/* Le Québec en direct */}
+          {quebecNews.length > 0 && (
+            <section className={`${tile} lg:col-span-12`} aria-label="Le Québec en direct">
+              <div className="flex items-center gap-3">
+                <span className="tici-pulse h-3 w-3 rounded-full bg-red-500" />
+                <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+                  Le Québec en direct
+                </h2>
+                <span className="ml-auto text-xs text-blue-200/70 sm:text-sm">
+                  {quebecNews[0].source}
+                </span>
+              </div>
+
+              <ul className="mt-5 grid grid-cols-1 gap-x-8 divide-y divide-white/10 lg:grid-cols-2 lg:divide-y-0">
+                {quebecNews.map((item, i) => (
+                  <li key={item.url + i} className="lg:border-b lg:border-white/10">
+                    <a
+                      href={item.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-baseline gap-3 py-3 text-base leading-snug transition hover:text-[#8fd0ff]"
+                    >
+                      {item.timeLabel && (
+                        <span
+                          className="w-14 shrink-0 text-xs font-semibold tabular-nums"
+                          style={{ color: ACCENT }}
+                        >
+                          {item.timeLabel}
+                        </span>
+                      )}
+                      <span>{item.title}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           {/* Le monde en direct */}
           <section className={`${tile} lg:col-span-8`} aria-label="Le monde en direct">
             <div className="flex items-center gap-3">
@@ -1160,6 +1274,10 @@ export default async function HomePage() {
             </a>
             {' · '}Hockey : LNH (site non affilié à la LNH)
             {' · '}Actualités :{' '}
+            <a href="https://ici.radio-canada.ca" target="_blank" rel="noopener noreferrer" className="underline hover:text-white">
+              Radio-Canada
+            </a>
+            {', '}
             <a href="https://fr.wikipedia.org" target="_blank" rel="noopener noreferrer" className="underline hover:text-white">
               Wikipédia
             </a>
