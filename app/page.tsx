@@ -526,57 +526,110 @@ function parseCurrentEvents(html: string): NewsItem[] {
   return out;
 }
 
-/* Traduction en français via Google Traduction.
-   - Avec GOOGLE_TRANSLATE_API_KEY : API officielle Cloud Translation.
-   - Sans clé : point d’accès public non officiel de Google Traduction (gratuit, sans garantie).
-   Cache mémoire pour éviter de retraduire. */
-const translationCache = new Map<string, { at: number; out: string[] }>();
+/* Traduction en français.
+   - Avec GOOGLE_TRANSLATE_API_KEY : API officielle Google Cloud Translation.
+   - Sans clé : points d’accès publics (Google Traduction non officiel, puis MyMemory en secours).
+   Chaque texte est traduit séparément ; un texte qui échoue reste en anglais. Cache mémoire. */
+const translationCache = new Map<string, { at: number; ttl: number; out: string[] }>();
 
+/* eslint-disable @typescript-eslint/no-explicit-any */
+async function translateOne(text: string): Promise<string | null> {
+  const q = encodeURIComponent(text);
+  const attempts: (() => Promise<string | null>)[] = [
+    // 1) Google Traduction, point d’accès public
+    async () => {
+      const r = await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=fr&dt=t&q=${q}`, {
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ToutIci/1.0)' },
+        signal: AbortSignal.timeout(3500),
+      });
+      if (!r.ok) return null;
+      const j: any = await r.json();
+      return (j?.[0] ?? []).map((seg: any) => String(seg?.[0] ?? '')).join('') || null;
+    },
+    // 2) Google Traduction, second point d’accès public
+    async () => {
+      const r = await fetch(
+        `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=en&tl=fr&q=${q}`,
+        { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ToutIci/1.0)' }, signal: AbortSignal.timeout(3500) }
+      );
+      if (!r.ok) return null;
+      const j: any = await r.json();
+      const first = Array.isArray(j) ? j[0] : null;
+      const t = Array.isArray(first) ? first[0] : first;
+      return typeof t === 'string' && t.trim() ? t : null;
+    },
+    // 3) MyMemory (limité à ~500 octets par requête)
+    async () => {
+      if (new TextEncoder().encode(text).length > 480) return null;
+      const r = await fetch(`https://api.mymemory.translated.net/get?q=${q}&langpair=en|fr`, {
+        signal: AbortSignal.timeout(3500),
+      });
+      if (!r.ok) return null;
+      const j: any = await r.json();
+      const t = j?.responseData?.translatedText;
+      return typeof t === 'string' && t.trim() && !/MYMEMORY WARNING/i.test(t) ? t : null;
+    },
+  ];
+  for (const attempt of attempts) {
+    try {
+      const out = await attempt();
+      if (out) return out;
+    } catch {
+      /* on passe au service suivant */
+    }
+  }
+  return null;
+}
+
+async function translateOfficial(texts: string[], apiKey: string): Promise<(string | null)[]> {
+  try {
+    const res = await fetch(
+      `https://translation.googleapis.com/language/translate/v2?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ q: texts, source: 'en', target: 'fr', format: 'text' }),
+        signal: AbortSignal.timeout(9000),
+      }
+    );
+    if (!res.ok) return texts.map(() => null);
+    const j: any = await res.json();
+    const tr: any[] = j?.data?.translations ?? [];
+    return texts.map((_, i) => {
+      const t = tr[i]?.translatedText;
+      return typeof t === 'string' && t.trim() ? t : null;
+    });
+  } catch {
+    return texts.map(() => null);
+  }
+}
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+/** Renvoie les textes traduits (ou l’original en cas d’échec), ou null si rien n’a pu être traduit */
 async function translateToFrench(texts: string[]): Promise<string[] | null> {
   if (texts.length === 0) return null;
 
   const cacheKey = texts.join('\u0001');
   const hit = translationCache.get(cacheKey);
-  if (hit && Date.now() - hit.at < 3_600_000) return hit.out;
+  if (hit && Date.now() - hit.at < hit.ttl) return hit.out;
 
   const apiKey = process.env.GOOGLE_TRANSLATE_API_KEY;
-
-  try {
-    let out: string[];
-    /* eslint-disable @typescript-eslint/no-explicit-any */
-    if (apiKey) {
-      const res = await fetch(
-        `https://translation.googleapis.com/language/translate/v2?key=${encodeURIComponent(apiKey)}`,
-        {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ q: texts, source: 'en', target: 'fr', format: 'text' }),
-          signal: AbortSignal.timeout(9000),
-        }
-      );
-      if (!res.ok) return null;
-      const j: any = await res.json();
-      out = (j?.data?.translations ?? []).map((t: any) => String(t?.translatedText ?? ''));
-    } else {
-      out = await Promise.all(
-        texts.map(async (text) => {
-          const res = await fetch(
-            `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=fr&dt=t&q=${encodeURIComponent(text)}`,
-            { signal: AbortSignal.timeout(9000) }
-          );
-          if (!res.ok) throw new Error('translate failed');
-          const j: any = await res.json();
-          return (j?.[0] ?? []).map((seg: any) => String(seg?.[0] ?? '')).join('');
-        })
-      );
+  let results: (string | null)[];
+  if (apiKey) {
+    results = await translateOfficial(texts, apiKey);
+  } else {
+    results = [];
+    for (let i = 0; i < texts.length; i += 4) {
+      const batch = await Promise.all(texts.slice(i, i + 4).map(translateOne));
+      results.push(...batch);
     }
-    /* eslint-enable @typescript-eslint/no-explicit-any */
-    if (out.length !== texts.length || out.some((x) => !x.trim())) return null;
-    translationCache.set(cacheKey, { at: Date.now(), out });
-    return out;
-  } catch {
-    return null;
   }
+
+  const okCount = results.filter((r) => r !== null).length;
+  if (okCount === 0) return null;
+  const out = results.map((r, i) => r ?? texts[i]);
+  translationCache.set(cacheKey, { at: Date.now(), ttl: okCount === texts.length ? 3_600_000 : 180_000, out });
+  return out;
 }
 
 /* « Topics in the news » (sujets chauds) : modèle {{In the news}} de Wikipédia en anglais */
