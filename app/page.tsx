@@ -604,8 +604,6 @@ export default async function HomePage() {
     getWorldCities(apiKey),
   ]);
 
-  const featured = cities.find((c) => c.name === 'Montréal') ?? null;
-  const others = cities.filter((c) => c !== featured);
   const tileList = tileCities;
 
   const now = new Date();
@@ -641,7 +639,7 @@ export default async function HomePage() {
       {/* Bandeau défilant */}
       {cities.length > 0 && (
         <div
-          className="relative z-10 overflow-hidden border-b border-white/15 bg-[#041030]/80 py-2.5 text-xs text-blue-100"
+          className="relative z-10 overflow-hidden border-b border-white/15 bg-[#041030]/80 py-3 text-sm text-blue-100 sm:text-base"
           aria-label="Températures actuelles au Québec"
         >
           <div className="tici-marquee">
@@ -676,10 +674,10 @@ export default async function HomePage() {
         <a
           href="/nhl"
           aria-label="Derniers résultats de la LNH"
-          className="relative z-10 block border-b border-white/15 bg-[#0a2a66]/80 text-xs text-blue-50 backdrop-blur transition hover:bg-[#0d3380]/80"
+          className="relative z-10 block border-b border-white/15 bg-[#0a2a66]/80 text-base text-blue-50 backdrop-blur transition hover:bg-[#0d3380]/80 sm:text-lg"
         >
-          <div className="mx-auto flex max-w-7xl items-center gap-5 overflow-x-auto whitespace-nowrap px-4 py-2 [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden">
-            <span className="shrink-0 font-semibold uppercase tracking-wider" style={{ color: ACCENT }}>
+          <div className="mx-auto flex max-w-7xl items-center gap-8 overflow-x-auto whitespace-nowrap px-4 py-3.5 [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden">
+            <span className="shrink-0 text-sm font-bold uppercase tracking-wider sm:text-base" style={{ color: ACCENT }}>
               LNH · Derniers résultats
             </span>
             {nhl.results.map((r) => {
@@ -814,52 +812,8 @@ export default async function HomePage() {
             </div>
           )}
 
-          {/* LNH */}
-          <a href="/nhl" className={`${tileLink} lg:col-span-4`}>
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-blue-200/80">LNH</span>
-              {nhl && nhl.live > 0 ? (
-                <span className="inline-flex items-center gap-2 rounded-full bg-red-500/15 px-3 py-1 text-xs font-semibold text-red-300">
-                  <span className="tici-pulse h-1.5 w-1.5 rounded-full bg-red-500" />
-                  {nhl.live} en direct
-                </span>
-              ) : nhl && nhl.total > 0 ? (
-                <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-blue-100">
-                  {nhl.total} match{nhl.total > 1 ? 's' : ''} aujourd’hui
-                </span>
-              ) : null}
-            </div>
-
-            {nhl && nhl.rows.length > 0 ? (
-              <ul className="mt-4 space-y-2.5">
-                {nhl.rows.map((r) => (
-                  <li key={r.id} className="flex items-center justify-between gap-3 text-sm tabular-nums">
-                    <span className="font-semibold">
-                      {r.away}
-                      <span className={r.live ? 'mx-2 text-white' : 'mx-2 text-blue-100'}>
-                        {r.awayScore !== null && r.homeScore !== null
-                          ? `${r.awayScore} – ${r.homeScore}`
-                          : 'vs'}
-                      </span>
-                      {r.home}
-                    </span>
-                    <span className={r.live ? 'font-semibold text-red-300' : 'text-blue-200/60'}>
-                      {r.status}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-4 text-sm text-blue-200/80">Aucun match aujourd’hui.</p>
-            )}
-
-            <span className="mt-6 inline-flex items-center gap-2 text-sm font-semibold" style={{ color: ACCENT }}>
-              Résultats et classement <Arrow />
-            </span>
-          </a>
-
           {/* Carte du Québec */}
-          <a href="/quebec" className={`${tileLink} lg:col-span-7`}>
+          <a href="/quebec" className={`${tileLink} lg:col-span-12`}>
             <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
               <div className="flex-1">
                 <span className="text-sm font-medium text-blue-200/80">Carte météo</span>
@@ -915,39 +869,6 @@ export default async function HomePage() {
               </svg>
             </div>
           </a>
-
-          {/* Autres villes du Québec */}
-          {others.length > 0 && (
-            <section className={`${tile} lg:col-span-5`} aria-label="Autres villes du Québec">
-              <span className="text-sm font-medium text-blue-200/80">Ailleurs au Québec</span>
-              <ul className="mt-3 divide-y divide-white/10">
-                {others.map((c) => (
-                  <li key={c.name}>
-                    <a
-                      href={`/meteo/${encodeURIComponent(c.name)}`}
-                      className="group flex items-center gap-3 py-2.5 transition hover:text-[#8fd0ff]"
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={`https://openweathermap.org/img/wn/${c.icon}.png`}
-                        alt=""
-                        width={36}
-                        height={36}
-                        className="h-9 w-9 shrink-0"
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-base font-medium">{c.name}</span>
-                        <span className="block truncate text-xs capitalize text-blue-200/60">{c.description}</span>
-                      </span>
-                      <span className="text-2xl font-semibold tracking-[-0.03em] tabular-nums">
-                        {fmtTemp(c.temp)}
-                      </span>
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
         </div>
 
         {/* Pied de page */}
