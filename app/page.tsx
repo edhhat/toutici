@@ -1003,14 +1003,22 @@ export default async function HomePage() {
           <div className="tici-fade overflow-hidden">
           <div className="tici-marquee">
             {[0, 1].map((dup) => (
-              <div key={dup} className="flex shrink-0 items-center gap-10 pr-10" aria-hidden={dup === 1}>
+              <div key={dup} className="flex min-w-[100vw] shrink-0 items-center justify-around gap-10 pl-10" aria-hidden={dup === 1}>
                 {cities.map((c) => (
                   <a
                     key={`${dup}-${c.name}`}
                     href={`/meteo/${encodeURIComponent(c.name)}`}
-                    className="whitespace-nowrap hover:text-white"
+                    className="inline-flex items-center gap-2 whitespace-nowrap hover:text-white"
                   >
-                    <span className="text-blue-200/60">{c.name}</span>{' '}
+                    <span className="text-blue-200/60">{c.name}</span>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={`https://openweathermap.org/img/wn/${c.icon}.png`}
+                      alt={c.description}
+                      width={36}
+                      height={36}
+                      className="-my-2 h-9 w-9 shrink-0"
+                    />
                     <span className="font-semibold tabular-nums" style={{ color: ACCENT }}>
                       {fmtTemp(c.temp)}
                     </span>
