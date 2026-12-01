@@ -62,6 +62,8 @@ const HOME_CITIES = [
   { name: 'Sherbrooke', q: 'Sherbrooke,CA', lat: 45.4, lon: -71.89 },
   { name: 'Saguenay', q: 'Saguenay,CA', lat: 48.43, lon: -71.07 },
   { name: 'Trois-Rivières', q: 'Trois-Rivières,CA', lat: 46.35, lon: -72.55 },
+  { name: 'Laval', q: 'Laval,CA', lat: 45.61, lon: -73.71 },
+  { name: 'Longueuil', q: 'Longueuil,CA', lat: 45.53, lon: -73.52 },
 ];
 
 /** Villes affichées sous Montréal dans la tuile météo, par ordre de population (recensement 2021) */
@@ -1451,7 +1453,7 @@ export default async function HomePage() {
                 {MAP_EXTRA_DOTS.map(([lat, lon]) => (
                   <circle key={`${lat}-${lon}`} cx={px(lon)} cy={py(lat)} r="3" fill="#3b5fa0" />
                 ))}
-                {HOME_CITIES.map((c) => (
+                {HOME_CITIES.filter((c) => !['Laval', 'Longueuil'].includes(c.name)).map((c) => (
                   <circle key={c.name} cx={px(c.lon)} cy={py(c.lat)} r="4" fill="#7fa6e0" />
                 ))}
                 {cities
