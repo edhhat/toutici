@@ -202,42 +202,60 @@ interface NhlSummary {
   results: NhlResult[];
 }
 
-/** Noms complets des équipes (clé : abréviation de l’API de la LNH) */
+/** Noms courts des équipes (surnoms), clé : abréviation de l’API de la LNH */
 const NHL_NAMES: Record<string, string> = {
-  ANA: 'Ducks d’Anaheim',
-  BOS: 'Bruins de Boston',
-  BUF: 'Sabres de Buffalo',
-  CGY: 'Flames de Calgary',
-  CAR: 'Hurricanes de la Caroline',
-  CHI: 'Blackhawks de Chicago',
-  COL: 'Avalanche du Colorado',
-  CBJ: 'Blue Jackets de Columbus',
-  DAL: 'Stars de Dallas',
-  DET: 'Red Wings de Detroit',
-  EDM: 'Oilers d’Edmonton',
-  FLA: 'Panthers de la Floride',
-  LAK: 'Kings de Los Angeles',
-  MIN: 'Wild du Minnesota',
-  MTL: 'Canadiens de Montréal',
-  NSH: 'Predators de Nashville',
-  NJD: 'Devils du New Jersey',
-  NYI: 'Islanders de New York',
-  NYR: 'Rangers de New York',
-  OTT: 'Sénateurs d’Ottawa',
-  PHI: 'Flyers de Philadelphie',
-  PIT: 'Penguins de Pittsburgh',
-  SEA: 'Kraken de Seattle',
-  SJS: 'Sharks de San Jose',
-  STL: 'Blues de St. Louis',
-  TBL: 'Lightning de Tampa Bay',
-  TOR: 'Maple Leafs de Toronto',
-  UTA: 'Mammoth de l’Utah',
-  VAN: 'Canucks de Vancouver',
-  VGK: 'Golden Knights de Vegas',
-  WSH: 'Capitals de Washington',
-  WPG: 'Jets de Winnipeg',
+  ANA: 'Ducks',
+  BOS: 'Bruins',
+  BUF: 'Sabres',
+  CGY: 'Flames',
+  CAR: 'Hurricanes',
+  CHI: 'Blackhawks',
+  COL: 'Avalanche',
+  CBJ: 'Blue Jackets',
+  DAL: 'Stars',
+  DET: 'Red Wings',
+  EDM: 'Oilers',
+  FLA: 'Panthers',
+  LAK: 'Kings',
+  MIN: 'Wild',
+  MTL: 'Canadiens',
+  NSH: 'Predators',
+  NJD: 'Devils',
+  NYI: 'Islanders',
+  NYR: 'Rangers',
+  OTT: 'Sénateurs',
+  PHI: 'Flyers',
+  PIT: 'Penguins',
+  SEA: 'Kraken',
+  SJS: 'Sharks',
+  STL: 'Blues',
+  TBL: 'Lightning',
+  TOR: 'Maple Leafs',
+  UTA: 'Mammoth',
+  VAN: 'Canucks',
+  VGK: 'Golden Knights',
+  WSH: 'Capitals',
+  WPG: 'Jets',
 };
 const nhlName = (abbrev: string) => NHL_NAMES[abbrev] ?? abbrev;
+
+/** Logo officiel de la LNH (version pour fond sombre) + nom court de l’équipe */
+function Team({ abbrev, className = '' }: { abbrev: string; className?: string }) {
+  return (
+    <span className={`inline-flex items-center gap-2 ${className}`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={`https://assets.nhle.com/logos/nhl/svg/${abbrev}_dark.svg`}
+        alt=""
+        width={26}
+        height={26}
+        loading="lazy"
+        className="h-6 w-6 shrink-0 object-contain sm:h-7 sm:w-7"
+      />
+      {nhlName(abbrev)}
+    </span>
+  );
+}
 
 function periodShort(n: number | null, type: string): string {
   if (type === 'OT') return 'Prol.';
@@ -1002,11 +1020,11 @@ export default async function HomePage() {
                     const homeLead = g.homeScore > g.awayScore;
                     return (
                       <span key={`${dup}-live-${g.id}`} className="flex items-center gap-2 whitespace-nowrap tabular-nums">
-                        <span className={awayLead ? 'font-bold text-white' : 'text-blue-100/90'}>{nhlName(g.away)}</span>
+                        <Team abbrev={g.away} className={awayLead ? 'font-bold text-white' : 'text-blue-100/90'} />
                         <span className="font-semibold text-white">
                           {g.awayScore}–{g.homeScore}
                         </span>
-                        <span className={homeLead ? 'font-bold text-white' : 'text-blue-100/90'}>{nhlName(g.home)}</span>
+                        <Team abbrev={g.home} className={homeLead ? 'font-bold text-white' : 'text-blue-100/90'} />
                         {g.status && (
                           <span className="rounded-full bg-red-500/20 px-2 py-0.5 text-xs font-semibold text-red-300 sm:text-sm">
                             {g.status}
@@ -1044,11 +1062,11 @@ export default async function HomePage() {
                     const awayWon = r.awayScore > r.homeScore;
                     return (
                       <span key={`${dup}-${r.id}`} className="whitespace-nowrap tabular-nums">
-                        <span className={awayWon ? 'font-bold text-white' : 'text-blue-200/70'}>{nhlName(r.away)}</span>{' '}
+                        <Team abbrev={r.away} className={awayWon ? 'font-bold text-white' : 'text-blue-200/70'} />{' '}
                         <span className="font-semibold">
                           {r.awayScore}–{r.homeScore}
                         </span>{' '}
-                        <span className={awayWon ? 'text-blue-200/70' : 'font-bold text-white'}>{nhlName(r.home)}</span>
+                        <Team abbrev={r.home} className={awayWon ? 'text-blue-200/70' : 'font-bold text-white'} />
                         {r.suffix && <span className="ml-1 text-blue-200/60">({r.suffix})</span>}
                       </span>
                     );
