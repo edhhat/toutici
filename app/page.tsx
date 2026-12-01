@@ -903,6 +903,31 @@ async function getQuebecNews(): Promise<QuebecNewsItem[]> {
   return [];
 }
 
+/* ---------- Infos internationales (RSS) ---------- */
+async function getInternationalNews(): Promise<QuebecNewsItem[]> {
+  const feeds = [
+    { url: 'https://ici.radio-canada.ca/info/rss/international/en-continu', source: 'Radio-Canada' },
+    { url: 'https://www.lemonde.fr/international/rss_full.xml', source: 'Le Monde' },
+    { url: 'https://www.france24.com/fr/rss', source: 'France 24' },
+  ];
+
+  for (const feed of feeds) {
+    try {
+      const res = await fetch(feed.url, {
+        headers: { 'User-Agent': 'ToutIci/1.0 (https://toutici.ca)' },
+        next: { revalidate: 300 },
+      });
+      if (!res.ok) continue;
+      const xml = await res.text();
+      const items = parseRssItems(xml, feed.source, 8);
+      if (items.length > 0) return items;
+    } catch {
+      /* passe au flux suivant */
+    }
+  }
+  return [];
+}
+
 /* ---------- Style ---------- */
 const HOME_CSS = `
 @keyframes tici-marquee { from { transform: translateX(0) } to { transform: translateX(-50%) } }
@@ -952,13 +977,14 @@ export default async function HomePage() {
   const apiKey =
     process.env.OPENWEATHER_API_KEY || process.env.NEXT_PUBLIC_OPENWEATHER_API_KEY;
 
-  const [cities, tileCities, nhl, photos, newsData, quebecNews] = await Promise.all([
+  const [cities, tileCities, nhl, photos, newsData, quebecNews, intlNews] = await Promise.all([
     getCitiesNow(apiKey),
     getCitiesNow(apiKey, TILE_CITIES, true),
     getNhlSummary(),
     getHeroPhotos(),
     getWorldNews(),
     getQuebecNews(),
+    getInternationalNews(),
   ]);
 
   const tileList = tileCities;
@@ -1169,6 +1195,58 @@ export default async function HomePage() {
 
               <ul className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
                 {quebecNews.map((item, i) => (
+                  <li key={item.url + i}>
+                    <a
+                      href={item.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="group flex items-center gap-4 rounded-2xl border border-white/10 bg-white/5 p-3 transition hover:border-[#8fd0ff]/50 hover:bg-white/10"
+                    >
+                      {item.image && (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={item.image}
+                          alt=""
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          className="h-20 w-28 shrink-0 rounded-xl bg-white/5 object-cover"
+                        />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        {item.timeLabel && (
+                          <span
+                            className="mb-1 block text-xs font-semibold tabular-nums"
+                            style={{ color: ACCENT }}
+                          >
+                            {item.timeLabel}
+                          </span>
+                        )}
+                        <span className="line-clamp-3 text-sm font-medium leading-snug transition group-hover:text-[#8fd0ff] sm:text-base">
+                          {item.title}
+                        </span>
+                      </div>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {/* Infos internationales */}
+          {intlNews.length > 0 && (
+            <section className={`${tile} lg:col-span-12`} aria-label="Infos internationales">
+              <div className="flex items-center gap-3">
+                <span className="tici-pulse h-3 w-3 rounded-full bg-red-500" />
+                <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+                  Infos internationales
+                </h2>
+                <span className="ml-auto text-xs text-blue-200/70 sm:text-sm">
+                  {intlNews[0].source}
+                </span>
+              </div>
+
+              <ul className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
+                {intlNews.map((item, i) => (
                   <li key={item.url + i}>
                     <a
                       href={item.url}
