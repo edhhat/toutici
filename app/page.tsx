@@ -899,27 +899,43 @@ function parseRssItems(xml: string, source: string, limit = 8): QuebecNewsItem[]
   return items;
 }
 
-async function getQuebecNews(): Promise<QuebecNewsItem[]> {
-  const feeds = [
-    { url: 'https://ici.radio-canada.ca/rss/4175', source: 'Radio-Canada' },
-    { url: 'https://www.lapresse.ca/actualites/rss', source: 'La Presse' },
-  ];
+async function fetchFeedItems(url: string, source: string, limit: number): Promise<QuebecNewsItem[]> {
+  try {
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'ToutIci/1.0 (https://toutici.ca)' },
+      next: { revalidate: 300 },
+    });
+    if (!res.ok) return [];
+    return parseRssItems(await res.text(), source, limit);
+  } catch {
+    return [];
+  }
+}
 
-  for (const feed of feeds) {
-    try {
-      const res = await fetch(feed.url, {
-        headers: { 'User-Agent': 'ToutIci/1.0 (https://toutici.ca)' },
-        next: { revalidate: 300 },
-      });
-      if (!res.ok) continue;
-      const xml = await res.text();
-      const items = parseRssItems(xml, feed.source, 8);
-      if (items.length > 0) return items;
-    } catch {
-      /* passe au flux suivant */
+/** Québec + Canada seulement (pas d’international) */
+async function getQuebecNews(): Promise<QuebecNewsItem[]> {
+  const [quebec, canada] = await Promise.all([
+    fetchFeedItems('https://ici.radio-canada.ca/info/rss/regions/quebec/en-continu', 'Radio-Canada', 12),
+    fetchFeedItems('https://ici.radio-canada.ca/info/rss/canada/en-continu', 'Radio-Canada', 12),
+  ]);
+
+  let base = quebec;
+  if (base.length === 0 && canada.length === 0) {
+    base = await fetchFeedItems('https://www.lapresse.ca/actualites/rss', 'La Presse', 12);
+  }
+
+  /* On alterne Québec / Canada, sans doublons */
+  const seen = new Set<string>();
+  const merged: QuebecNewsItem[] = [];
+  const max = Math.max(base.length, canada.length);
+  for (let k = 0; k < max && merged.length < 8; k++) {
+    for (const it of [base[k], canada[k]]) {
+      if (!it || seen.has(it.url) || merged.length >= 8) continue;
+      seen.add(it.url);
+      merged.push(it);
     }
   }
-  return [];
+  return merged;
 }
 
 /* ---------- Infos internationales (RSS) ---------- */
@@ -938,7 +954,7 @@ async function getInternationalNews(): Promise<QuebecNewsItem[]> {
       });
       if (!res.ok) continue;
       const xml = await res.text();
-      const items = parseRssItems(xml, feed.source, 8);
+      const items = parseRssItems(xml, feed.source, 20);
       if (items.length > 0) return items;
     } catch {
       /* passe au flux suivant */
@@ -996,7 +1012,7 @@ export default async function HomePage() {
   const apiKey =
     process.env.OPENWEATHER_API_KEY || process.env.NEXT_PUBLIC_OPENWEATHER_API_KEY;
 
-  const [cities, tileCities, nhl, photos, newsData, quebecNews, intlNews] = await Promise.all([
+  const [cities, tileCities, nhl, photos, newsData, quebecNews, intlNewsAll] = await Promise.all([
     getCitiesNow(apiKey),
     getCitiesNow(apiKey, TILE_CITIES, true),
     getNhlSummary(),
@@ -1008,6 +1024,22 @@ export default async function HomePage() {
 
   const tileList = tileCities;
   const news = newsData.items;
+
+  /* Retire des infos internationales ce qui est déjà dans « Le Québec en direct » */
+  const normTitle = (t: string) =>
+    t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const seenUrls = new Set(quebecNews.map((n) => n.url.split('?')[0]));
+  const seenTitles = new Set(quebecNews.map((n) => normTitle(n.title)));
+  const intlNews = intlNewsAll
+    .filter((n) => {
+      const u = n.url.split('?')[0];
+      const t = normTitle(n.title);
+      if (seenUrls.has(u) || seenTitles.has(t)) return false;
+      seenUrls.add(u);
+      seenTitles.add(t);
+      return true;
+    })
+    .slice(0, 8);
 
   const now = new Date();
   const dateLong = new Intl.DateTimeFormat('fr-CA', {
