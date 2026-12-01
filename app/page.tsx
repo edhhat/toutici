@@ -183,10 +183,22 @@ interface NhlResult {
   suffix: string;
 }
 
+interface NhlLive {
+  id: number;
+  away: string;
+  home: string;
+  awayScore: number;
+  homeScore: number;
+  /** Ex. « 2e 12:34 » ou « Entracte » */
+  status: string;
+}
+
 interface NhlSummary {
   total: number;
   live: number;
   rows: NhlRow[];
+  /** Matchs en cours, affichés en premier dans le bandeau LNH */
+  liveGames: NhlLive[];
   results: NhlResult[];
 }
 
@@ -299,7 +311,22 @@ async function getNhlSummary(): Promise<NhlSummary | null> {
           g.gameOutcome?.lastPeriodType === 'OT' ? 'Prol.' : g.gameOutcome?.lastPeriodType === 'SO' ? 'TB' : '',
       }));
 
-    return { total: games.length, live: games.filter(isLive).length, rows, results };
+    const liveGames: NhlLive[] = games
+      .filter(isLive)
+      .sort((a, b) => String(a.startTimeUTC).localeCompare(String(b.startTimeUTC)))
+      .map((g) => {
+        const p = periodShort(g.periodDescriptor?.number ?? null, g.periodDescriptor?.periodType ?? 'REG');
+        return {
+          id: g.id,
+          away: g.awayTeam?.abbrev ?? '',
+          home: g.homeTeam?.abbrev ?? '',
+          awayScore: typeof g.awayTeam?.score === 'number' ? g.awayTeam.score : 0,
+          homeScore: typeof g.homeTeam?.score === 'number' ? g.homeTeam.score : 0,
+          status: g.clock?.inIntermission ? 'Entracte' : `${p} ${g.clock?.timeRemaining ?? ''}`.trim(),
+        };
+      });
+
+    return { total: games.length, live: liveGames.length, rows, liveGames, results };
     /* eslint-enable @typescript-eslint/no-explicit-any */
   } catch {
     return null;
@@ -834,6 +861,7 @@ const HOME_CSS = `
 @keyframes tici-pulse { 0%,100% { opacity: 1 } 50% { opacity: .35 } }
 .tici-marquee { display: flex; width: max-content; animation: tici-marquee 45s linear infinite }
 .tici-marquee:hover { animation-play-state: paused }
+.tici-fade { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%); mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%) }
 .tici-ping { transform-origin: center; transform-box: fill-box; animation: tici-ping 2.4s ease-out infinite }
 .tici-pulse { animation: tici-pulse 1.4s ease-in-out infinite }
 .tici-noise {
@@ -923,6 +951,7 @@ export default async function HomePage() {
           className="relative z-10 overflow-hidden border-b border-white/15 bg-[#041030]/80 py-3 text-sm text-blue-100 sm:text-base"
           aria-label="Températures actuelles au Québec"
         >
+          <div className="tici-fade overflow-hidden">
           <div className="tici-marquee">
             {[0, 1].map((dup) => (
               <div key={dup} className="flex shrink-0 items-center gap-10 pr-10" aria-hidden={dup === 1}>
@@ -938,39 +967,75 @@ export default async function HomePage() {
                     </span>
                   </a>
                 ))}
-                {nhl && nhl.live > 0 && (
-                  <a href="/nhl" className="whitespace-nowrap hover:text-white">
-                    <span className="tici-pulse mr-2 inline-block h-1.5 w-1.5 rounded-full bg-red-500 align-middle" />
-                    <span className="font-semibold">{nhl.live} match{nhl.live > 1 ? 's' : ''} LNH en direct</span>
-                  </a>
-                )}
               </div>
             ))}
+          </div>
           </div>
         </div>
       )}
 
-      {/* Derniers résultats LNH (24 h), défilants */}
-      {nhl && nhl.results.length > 0 && (
+      {/* Bandeau LNH : matchs en direct en premier, puis résultats des dernières 24 h */}
+      {nhl && (nhl.liveGames.length > 0 || nhl.results.length > 0) && (
         <a
           href="/nhl"
-          aria-label="Résultats de la LNH des dernières 24 heures"
+          aria-label={
+            nhl.live > 0
+              ? `LNH : ${nhl.live} match${nhl.live > 1 ? 's' : ''} en direct et résultats des dernières 24 heures`
+              : 'Résultats de la LNH des dernières 24 heures'
+          }
           className="relative z-10 flex items-center overflow-hidden border-b border-white/15 bg-[#0a2a66]/80 text-base text-blue-50 backdrop-blur transition hover:bg-[#0d3380]/80 sm:text-lg"
         >
           <span
-            className="relative z-10 shrink-0 bg-[#0a2a66] px-4 py-3.5 text-sm font-bold uppercase tracking-wider shadow-[8px_0_12px_-4px_rgba(4,16,48,0.9)] sm:px-6 sm:text-base"
+            className="relative z-10 flex shrink-0 items-center gap-2 border-r border-white/10 bg-[#0a2a66] px-4 py-3.5 text-sm font-bold uppercase tracking-wider sm:px-6 sm:text-base"
             style={{ color: ACCENT }}
           >
-            LNH · 24 h
+            {nhl.live > 0 ? (
+              <>
+                <span className="relative flex h-2.5 w-2.5">
+                  <span className="tici-ping absolute inline-flex h-full w-full rounded-full bg-red-500" />
+                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-500" />
+                </span>
+                <span>
+                  LNH · <span className="text-red-400">en direct</span>
+                  <span className="ml-1.5 rounded-full bg-red-500/20 px-2 py-0.5 text-xs tabular-nums text-red-300">
+                    {nhl.live}
+                  </span>
+                </span>
+              </>
+            ) : (
+              <span>LNH · 24 h</span>
+            )}
           </span>
-          <div className="min-w-0 flex-1 overflow-hidden py-3.5">
-            <div className="tici-marquee" style={{ animationDuration: '35s' }}>
+          <div className="tici-fade min-w-0 flex-1 overflow-hidden py-3.5">
+            <div className="tici-marquee" style={{ animationDuration: `${Math.max(30, (nhl.liveGames.length + nhl.results.length) * 6)}s` }}>
               {[0, 1].map((dup) => (
                 <div
                   key={dup}
-                  className="flex min-w-[100vw] shrink-0 items-center justify-around gap-10 pr-10"
+                  className="flex min-w-[100vw] shrink-0 items-center justify-around gap-10 pl-10 pr-0"
                   aria-hidden={dup === 1}
                 >
+                  {nhl.liveGames.map((g) => {
+                    const awayLead = g.awayScore > g.homeScore;
+                    const homeLead = g.homeScore > g.awayScore;
+                    return (
+                      <span key={`${dup}-live-${g.id}`} className="flex items-center gap-2 whitespace-nowrap tabular-nums">
+                        <span className="tici-pulse inline-block h-1.5 w-1.5 rounded-full bg-red-500" />
+                        <span className={awayLead ? 'font-bold text-white' : 'text-blue-100/90'}>{nhlName(g.away)}</span>
+                        <span className="font-semibold text-white">
+                          {g.awayScore}–{g.homeScore}
+                        </span>
+                        <span className={homeLead ? 'font-bold text-white' : 'text-blue-100/90'}>{nhlName(g.home)}</span>
+                        {g.status && (
+                          <span className="rounded-full bg-red-500/20 px-2 py-0.5 text-xs font-semibold text-red-300 sm:text-sm">
+                            {g.status}
+                          </span>
+                        )}
+                      </span>
+                    );
+                  })}
+                  {nhl.liveGames.length > 0 && nhl.results.length > 0 && (
+                    <span aria-hidden="true" className="h-5 w-px shrink-0 bg-white/20" />
+                  )}
                   {nhl.results.map((r) => {
                     const awayWon = r.awayScore > r.homeScore;
                     return (
