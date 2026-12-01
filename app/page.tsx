@@ -257,6 +257,37 @@ function Team({ abbrev, className = '' }: { abbrev: string; className?: string }
   );
 }
 
+function LiveGameItem({ g }: { g: NhlLive }) {
+  const awayLead = g.awayScore > g.homeScore;
+  const homeLead = g.homeScore > g.awayScore;
+  return (
+    <span className="flex items-center gap-3 whitespace-nowrap leading-none tabular-nums">
+      <Team abbrev={g.away} className={awayLead ? 'font-bold text-white' : 'text-blue-100/90'} />
+      <span className="text-xl font-bold text-white sm:text-2xl">
+        {g.awayScore}–{g.homeScore}
+      </span>
+      <Team abbrev={g.home} className={homeLead ? 'font-bold text-white' : 'text-blue-100/90'} />
+      {g.status && (
+        <span className="rounded-full bg-red-500/20 px-2.5 py-1 text-sm font-semibold text-red-300">{g.status}</span>
+      )}
+    </span>
+  );
+}
+
+function FinalGameItem({ r }: { r: NhlResult }) {
+  const awayWon = r.awayScore > r.homeScore;
+  return (
+    <span className="flex items-center gap-3 whitespace-nowrap leading-none tabular-nums">
+      <Team abbrev={r.away} className={awayWon ? 'font-bold text-white' : 'text-blue-200/70'} />
+      <span className="text-xl font-bold sm:text-2xl">
+        {r.awayScore}–{r.homeScore}
+      </span>
+      <Team abbrev={r.home} className={awayWon ? 'text-blue-200/70' : 'font-bold text-white'} />
+      {r.suffix && <span className="text-sm text-blue-200/60">({r.suffix})</span>}
+    </span>
+  );
+}
+
 function periodShort(n: number | null, type: string): string {
   if (type === 'OT') return 'Prol.';
   if (type === 'SO') return 'TB';
@@ -1007,6 +1038,13 @@ export default async function HomePage() {
             <span>En direct</span>
             <span className="rounded-full bg-red-500/20 px-2 py-0.5 text-xs tabular-nums text-red-200">{nhl.live}</span>
           </span>
+          {nhl.liveGames.length <= 2 ? (
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-10 gap-y-2 px-5 py-2.5 sm:px-8">
+              {nhl.liveGames.map((g) => (
+                <LiveGameItem key={g.id} g={g} />
+              ))}
+            </div>
+          ) : (
           <div className="tici-fade min-w-0 flex-1 overflow-hidden py-2.5">
             <div className="tici-marquee" style={{ animationDuration: `${Math.max(25, nhl.liveGames.length * 10)}s` }}>
               {[0, 1].map((dup) => (
@@ -1015,28 +1053,14 @@ export default async function HomePage() {
                   className="flex min-w-[100vw] shrink-0 items-center justify-around gap-10 pl-10"
                   aria-hidden={dup === 1}
                 >
-                  {nhl.liveGames.map((g) => {
-                    const awayLead = g.awayScore > g.homeScore;
-                    const homeLead = g.homeScore > g.awayScore;
-                    return (
-                      <span key={`${dup}-live-${g.id}`} className="flex items-center gap-3 whitespace-nowrap leading-none tabular-nums">
-                        <Team abbrev={g.away} className={awayLead ? 'font-bold text-white' : 'text-blue-100/90'} />
-                        <span className="text-xl font-bold text-white sm:text-2xl">
-                          {g.awayScore}–{g.homeScore}
-                        </span>
-                        <Team abbrev={g.home} className={homeLead ? 'font-bold text-white' : 'text-blue-100/90'} />
-                        {g.status && (
-                          <span className="rounded-full bg-red-500/20 px-2.5 py-1 text-sm font-semibold text-red-300">
-                            {g.status}
-                          </span>
-                        )}
-                      </span>
-                    );
-                  })}
+                  {nhl.liveGames.map((g) => (
+                    <LiveGameItem key={`${dup}-live-${g.id}`} g={g} />
+                  ))}
                 </div>
               ))}
             </div>
           </div>
+          )}
         </a>
       )}
 
@@ -1050,6 +1074,13 @@ export default async function HomePage() {
           <span className="relative z-10 flex shrink-0 items-center gap-2 border-r border-white/10 px-4 py-2.5 text-sm font-bold uppercase tracking-wider sm:px-6 sm:text-base bg-[#0a2a66]" style={{ color: ACCENT }}>
             LNH · 24 h
           </span>
+          {nhl.results.length <= 3 ? (
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-10 gap-y-2 px-5 py-2.5 sm:px-8">
+              {nhl.results.map((r) => (
+                <FinalGameItem key={r.id} r={r} />
+              ))}
+            </div>
+          ) : (
           <div className="tici-fade min-w-0 flex-1 overflow-hidden py-2.5">
             <div className="tici-marquee" style={{ animationDuration: `${Math.max(30, nhl.results.length * 6)}s` }}>
               {[0, 1].map((dup) => (
@@ -1058,23 +1089,14 @@ export default async function HomePage() {
                   className="flex min-w-[100vw] shrink-0 items-center justify-around gap-10 pl-10"
                   aria-hidden={dup === 1}
                 >
-                  {nhl.results.map((r) => {
-                    const awayWon = r.awayScore > r.homeScore;
-                    return (
-                      <span key={`${dup}-${r.id}`} className="flex items-center gap-3 whitespace-nowrap leading-none tabular-nums">
-                        <Team abbrev={r.away} className={awayWon ? 'font-bold text-white' : 'text-blue-200/70'} />
-                        <span className="text-xl font-bold sm:text-2xl">
-                          {r.awayScore}–{r.homeScore}
-                        </span>
-                        <Team abbrev={r.home} className={awayWon ? 'text-blue-200/70' : 'font-bold text-white'} />
-                        {r.suffix && <span className="text-sm text-blue-200/60">({r.suffix})</span>}
-                      </span>
-                    );
-                  })}
+                  {nhl.results.map((r) => (
+                    <FinalGameItem key={`${dup}-${r.id}`} r={r} />
+                  ))}
                 </div>
               ))}
             </div>
           </div>
+          )}
         </a>
       )}
 
