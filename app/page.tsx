@@ -18,10 +18,10 @@ const ACCENT = '#8fd0ff';
 function ToutIciLogo() {
   return (
     <svg
-      viewBox="-12 -24 276 96"
+      viewBox="-8 -22 268 88"
       role="img"
       aria-label="ToutIci"
-      className="h-auto w-36 text-white sm:w-44"
+      className="h-auto w-52 text-white sm:w-64 lg:w-72"
     >
       <g fill="none" stroke="currentColor" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round">
         <path d="M10 6V44Q10 60 26 60" />
@@ -1100,9 +1100,9 @@ export default async function HomePage() {
         </a>
       )}
 
-      <div className="relative z-10 mx-auto w-full max-w-7xl px-4 pb-12 pt-6 sm:px-6">
+      <div className="relative z-10 mx-auto w-full max-w-7xl px-4 pb-12 pt-3 sm:px-6 sm:pt-4">
         {/* En-tête */}
-        <header className="flex items-center justify-between gap-4 pb-6">
+        <header className="flex items-center justify-between gap-4 pb-2">
           <a href="/" aria-label="ToutIci, accueil">
             <ToutIciLogo />
           </a>
@@ -1121,7 +1121,7 @@ export default async function HomePage() {
         </header>
 
         {/* Bandeau titre + recherche, avec les photos */}
-        <section className="relative mb-6 py-2 sm:py-4" aria-label="Recherche">
+        <section className="relative mb-5" aria-label="Recherche">
           {photos.length === 0 && (
             <div
               aria-hidden="true"
@@ -1129,14 +1129,14 @@ export default async function HomePage() {
               style={{ background: `radial-gradient(circle, ${ACCENT}33 0%, transparent 70%)` }}
             />
           )}
-          <div className="relative z-10 grid items-end gap-6 lg:grid-cols-2 lg:gap-12">
+          <div className="relative z-10 grid items-end gap-4 lg:grid-cols-2 lg:gap-12">
             <div>
-              <span className="inline-block rounded-full border border-white/15 bg-[#041030]/40 px-3 py-1 text-xs font-medium text-blue-100 backdrop-blur">
+              <span className="inline-block rounded-full border border-white/20 bg-[#041030]/50 px-5 py-2 text-base font-semibold text-blue-50 backdrop-blur sm:text-lg">
                 {dateLabel}
               </span>
               {/* Titre masqué visuellement, gardé pour l’accessibilité et le référencement */}
               <h1 className="sr-only">ToutIci : Météo. Hockey. Maintenant.</h1>
-              <p className="mt-3 max-w-md text-sm text-blue-50 sm:text-base">
+              <p className="mt-3 max-w-lg text-xl text-blue-50 sm:text-2xl">
                 <span className="font-semibold text-white">Tout ici, tout de suite.</span>
               </p>
             </div>
