@@ -242,15 +242,15 @@ const nhlName = (abbrev: string) => NHL_NAMES[abbrev] ?? abbrev;
 /** Logo officiel de la LNH (version pour fond sombre) + nom court de l’équipe */
 function Team({ abbrev, className = '' }: { abbrev: string; className?: string }) {
   return (
-    <span className={`inline-flex items-center gap-2 ${className}`}>
+    <span className={`inline-flex items-center gap-2.5 leading-none ${className}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={`https://assets.nhle.com/logos/nhl/svg/${abbrev}_dark.svg`}
         alt=""
-        width={26}
-        height={26}
+        width={36}
+        height={36}
         loading="lazy"
-        className="h-6 w-6 shrink-0 object-contain sm:h-7 sm:w-7"
+        className="h-8 w-8 shrink-0 object-contain sm:h-9 sm:w-9"
       />
       {nhlName(abbrev)}
     </span>
@@ -997,9 +997,9 @@ export default async function HomePage() {
         <a
           href="/nhl"
           aria-label={`LNH : ${nhl.live} match${nhl.live > 1 ? 's' : ''} en direct`}
-          className="relative z-10 flex items-center overflow-hidden border-b border-white/15 text-base text-blue-50 backdrop-blur transition sm:text-lg bg-[#1a1030]/85 hover:bg-[#241448]/90"
+          className="relative z-10 flex items-stretch overflow-hidden border-b border-white/15 text-lg text-blue-50 backdrop-blur transition sm:text-xl bg-[#1a1030]/85 hover:bg-[#241448]/90"
         >
-          <span className="relative z-10 flex shrink-0 items-center gap-2 border-r border-white/10 px-4 py-3.5 text-sm font-bold uppercase tracking-wider sm:px-6 sm:text-base bg-[#1a1030] text-red-300">
+          <span className="relative z-10 flex shrink-0 items-center gap-2 border-r border-white/10 px-4 py-2.5 text-sm font-bold uppercase tracking-wider sm:px-6 sm:text-base bg-[#1a1030] text-red-300">
             <span className="relative flex h-2.5 w-2.5">
               <span className="tici-ping absolute inline-flex h-full w-full rounded-full bg-red-500" />
               <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-500" />
@@ -1007,7 +1007,7 @@ export default async function HomePage() {
             <span>En direct</span>
             <span className="rounded-full bg-red-500/20 px-2 py-0.5 text-xs tabular-nums text-red-200">{nhl.live}</span>
           </span>
-          <div className="tici-fade min-w-0 flex-1 overflow-hidden py-3.5">
+          <div className="tici-fade min-w-0 flex-1 overflow-hidden py-2.5">
             <div className="tici-marquee" style={{ animationDuration: `${Math.max(25, nhl.liveGames.length * 10)}s` }}>
               {[0, 1].map((dup) => (
                 <div
@@ -1019,14 +1019,14 @@ export default async function HomePage() {
                     const awayLead = g.awayScore > g.homeScore;
                     const homeLead = g.homeScore > g.awayScore;
                     return (
-                      <span key={`${dup}-live-${g.id}`} className="flex items-center gap-2 whitespace-nowrap tabular-nums">
+                      <span key={`${dup}-live-${g.id}`} className="flex items-center gap-3 whitespace-nowrap leading-none tabular-nums">
                         <Team abbrev={g.away} className={awayLead ? 'font-bold text-white' : 'text-blue-100/90'} />
-                        <span className="font-semibold text-white">
+                        <span className="text-xl font-bold text-white sm:text-2xl">
                           {g.awayScore}–{g.homeScore}
                         </span>
                         <Team abbrev={g.home} className={homeLead ? 'font-bold text-white' : 'text-blue-100/90'} />
                         {g.status && (
-                          <span className="rounded-full bg-red-500/20 px-2 py-0.5 text-xs font-semibold text-red-300 sm:text-sm">
+                          <span className="rounded-full bg-red-500/20 px-2.5 py-1 text-sm font-semibold text-red-300">
                             {g.status}
                           </span>
                         )}
@@ -1045,12 +1045,12 @@ export default async function HomePage() {
         <a
           href="/nhl"
           aria-label="Résultats de la LNH des dernières 24 heures"
-          className="relative z-10 flex items-center overflow-hidden border-b border-white/15 text-base text-blue-50 backdrop-blur transition sm:text-lg bg-[#0a2a66]/80 hover:bg-[#0d3380]/80"
+          className="relative z-10 flex items-stretch overflow-hidden border-b border-white/15 text-lg text-blue-50 backdrop-blur transition sm:text-xl bg-[#0a2a66]/80 hover:bg-[#0d3380]/80"
         >
-          <span className="relative z-10 flex shrink-0 items-center gap-2 border-r border-white/10 px-4 py-3.5 text-sm font-bold uppercase tracking-wider sm:px-6 sm:text-base bg-[#0a2a66]" style={{ color: ACCENT }}>
+          <span className="relative z-10 flex shrink-0 items-center gap-2 border-r border-white/10 px-4 py-2.5 text-sm font-bold uppercase tracking-wider sm:px-6 sm:text-base bg-[#0a2a66]" style={{ color: ACCENT }}>
             LNH · 24 h
           </span>
-          <div className="tici-fade min-w-0 flex-1 overflow-hidden py-3.5">
+          <div className="tici-fade min-w-0 flex-1 overflow-hidden py-2.5">
             <div className="tici-marquee" style={{ animationDuration: `${Math.max(30, nhl.results.length * 6)}s` }}>
               {[0, 1].map((dup) => (
                 <div
@@ -1061,13 +1061,13 @@ export default async function HomePage() {
                   {nhl.results.map((r) => {
                     const awayWon = r.awayScore > r.homeScore;
                     return (
-                      <span key={`${dup}-${r.id}`} className="whitespace-nowrap tabular-nums">
-                        <Team abbrev={r.away} className={awayWon ? 'font-bold text-white' : 'text-blue-200/70'} />{' '}
-                        <span className="font-semibold">
+                      <span key={`${dup}-${r.id}`} className="flex items-center gap-3 whitespace-nowrap leading-none tabular-nums">
+                        <Team abbrev={r.away} className={awayWon ? 'font-bold text-white' : 'text-blue-200/70'} />
+                        <span className="text-xl font-bold sm:text-2xl">
                           {r.awayScore}–{r.homeScore}
-                        </span>{' '}
+                        </span>
                         <Team abbrev={r.home} className={awayWon ? 'text-blue-200/70' : 'font-bold text-white'} />
-                        {r.suffix && <span className="ml-1 text-blue-200/60">({r.suffix})</span>}
+                        {r.suffix && <span className="text-sm text-blue-200/60">({r.suffix})</span>}
                       </span>
                     );
                   })}
