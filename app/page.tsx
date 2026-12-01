@@ -54,6 +54,23 @@ function ToutIciLogo() {
   );
 }
 
+/** Emoji météo à partir du code d’icône OpenWeather (lisible sur fond sombre, contrairement à l’icône de nuit claire) */
+function weatherEmoji(icon: string): string {
+  const night = icon.endsWith('n');
+  switch (icon.slice(0, 2)) {
+    case '01': return night ? '🌙' : '☀️';
+    case '02': return night ? '☁️' : '🌤️';
+    case '03':
+    case '04': return '☁️';
+    case '09': return '🌧️';
+    case '10': return night ? '🌧️' : '🌦️';
+    case '11': return '⛈️';
+    case '13': return '❄️';
+    case '50': return '🌫️';
+    default: return '☁️';
+  }
+}
+
 /* ---------- Données : météo des villes du Québec ---------- */
 const HOME_CITIES = [
   { name: 'Montréal', q: 'Montréal,CA', lat: 45.5, lon: -73.57 },
@@ -1039,14 +1056,9 @@ export default async function HomePage() {
                     className="inline-flex items-center gap-2 whitespace-nowrap hover:text-white"
                   >
                     <span className="text-blue-200/60">{c.name}</span>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={`https://openweathermap.org/img/wn/${c.icon}.png`}
-                      alt={c.description}
-                      width={36}
-                      height={36}
-                      className="-my-2 h-9 w-9 shrink-0"
-                    />
+                    <span role="img" aria-label={c.description} className="text-2xl leading-none">
+                      {weatherEmoji(c.icon)}
+                    </span>
                     <span className="font-semibold tabular-nums" style={{ color: ACCENT }}>
                       {fmtTemp(c.temp)}
                     </span>
