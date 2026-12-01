@@ -974,44 +974,27 @@ export default async function HomePage() {
         </div>
       )}
 
-      {/* Bandeau LNH : matchs en direct en premier, puis résultats des dernières 24 h */}
-      {nhl && (nhl.liveGames.length > 0 || nhl.results.length > 0) && (
+      {/* Ligne 1 : matchs LNH en direct */}
+      {nhl && nhl.liveGames.length > 0 && (
         <a
           href="/nhl"
-          aria-label={
-            nhl.live > 0
-              ? `LNH : ${nhl.live} match${nhl.live > 1 ? 's' : ''} en direct et résultats des dernières 24 heures`
-              : 'Résultats de la LNH des dernières 24 heures'
-          }
-          className="relative z-10 flex items-center overflow-hidden border-b border-white/15 bg-[#0a2a66]/80 text-base text-blue-50 backdrop-blur transition hover:bg-[#0d3380]/80 sm:text-lg"
+          aria-label={`LNH : ${nhl.live} match${nhl.live > 1 ? 's' : ''} en direct`}
+          className="relative z-10 flex items-center overflow-hidden border-b border-white/15 text-base text-blue-50 backdrop-blur transition sm:text-lg bg-[#1a1030]/85 hover:bg-[#241448]/90"
         >
-          <span
-            className="relative z-10 flex shrink-0 items-center gap-2 border-r border-white/10 bg-[#0a2a66] px-4 py-3.5 text-sm font-bold uppercase tracking-wider sm:px-6 sm:text-base"
-            style={{ color: ACCENT }}
-          >
-            {nhl.live > 0 ? (
-              <>
-                <span className="relative flex h-2.5 w-2.5">
-                  <span className="tici-ping absolute inline-flex h-full w-full rounded-full bg-red-500" />
-                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-500" />
-                </span>
-                <span>
-                  LNH · <span className="text-red-400">en direct</span>
-                  <span className="ml-1.5 rounded-full bg-red-500/20 px-2 py-0.5 text-xs tabular-nums text-red-300">
-                    {nhl.live}
-                  </span>
-                </span>
-              </>
-            ) : (
-              <span>LNH · 24 h</span>
-            )}
+          <span className="relative z-10 flex shrink-0 items-center gap-2 border-r border-white/10 px-4 py-3.5 text-sm font-bold uppercase tracking-wider sm:px-6 sm:text-base bg-[#1a1030] text-red-300">
+            <span className="relative flex h-2.5 w-2.5">
+              <span className="tici-ping absolute inline-flex h-full w-full rounded-full bg-red-500" />
+              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-500" />
+            </span>
+            <span>En direct</span>
+            <span className="rounded-full bg-red-500/20 px-2 py-0.5 text-xs tabular-nums text-red-200">{nhl.live}</span>
           </span>
           <div className="tici-fade min-w-0 flex-1 overflow-hidden py-3.5">
-            <div className="tici-marquee" style={{ animationDuration: `${Math.max(30, (nhl.liveGames.length + nhl.results.length) * 6)}s` }}>
+            <div className="tici-marquee" style={{ animationDuration: `${Math.max(25, nhl.liveGames.length * 10)}s` }}>
               {[0, 1].map((dup) => (
                 <div
                   key={dup}
-                  className="flex min-w-[100vw] shrink-0 items-center justify-around gap-10 pl-10 pr-0"
+                  className="flex min-w-[100vw] shrink-0 items-center justify-around gap-10 pl-10"
                   aria-hidden={dup === 1}
                 >
                   {nhl.liveGames.map((g) => {
@@ -1019,7 +1002,6 @@ export default async function HomePage() {
                     const homeLead = g.homeScore > g.awayScore;
                     return (
                       <span key={`${dup}-live-${g.id}`} className="flex items-center gap-2 whitespace-nowrap tabular-nums">
-                        <span className="tici-pulse inline-block h-1.5 w-1.5 rounded-full bg-red-500" />
                         <span className={awayLead ? 'font-bold text-white' : 'text-blue-100/90'}>{nhlName(g.away)}</span>
                         <span className="font-semibold text-white">
                           {g.awayScore}–{g.homeScore}
@@ -1033,9 +1015,31 @@ export default async function HomePage() {
                       </span>
                     );
                   })}
-                  {nhl.liveGames.length > 0 && nhl.results.length > 0 && (
-                    <span aria-hidden="true" className="h-5 w-px shrink-0 bg-white/20" />
-                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </a>
+      )}
+
+      {/* Ligne 2 : résultats des dernières 24 h */}
+      {nhl && nhl.results.length > 0 && (
+        <a
+          href="/nhl"
+          aria-label="Résultats de la LNH des dernières 24 heures"
+          className="relative z-10 flex items-center overflow-hidden border-b border-white/15 text-base text-blue-50 backdrop-blur transition sm:text-lg bg-[#0a2a66]/80 hover:bg-[#0d3380]/80"
+        >
+          <span className="relative z-10 flex shrink-0 items-center gap-2 border-r border-white/10 px-4 py-3.5 text-sm font-bold uppercase tracking-wider sm:px-6 sm:text-base bg-[#0a2a66]" style={{ color: ACCENT }}>
+            LNH · 24 h
+          </span>
+          <div className="tici-fade min-w-0 flex-1 overflow-hidden py-3.5">
+            <div className="tici-marquee" style={{ animationDuration: `${Math.max(30, nhl.results.length * 6)}s` }}>
+              {[0, 1].map((dup) => (
+                <div
+                  key={dup}
+                  className="flex min-w-[100vw] shrink-0 items-center justify-around gap-10 pl-10"
+                  aria-hidden={dup === 1}
+                >
                   {nhl.results.map((r) => {
                     const awayWon = r.awayScore > r.homeScore;
                     return (
