@@ -18,10 +18,10 @@ const ACCENT = '#8fd0ff';
 function ToutIciLogo() {
   return (
     <svg
-      viewBox="-8 -22 268 88"
+      viewBox="-8 -22 268 118"
       role="img"
       aria-label="ToutIci"
-      className="h-auto w-28 text-white sm:w-36 lg:w-44"
+      className="h-auto w-32 text-white sm:w-44 lg:w-52"
     >
       <g fill="none" stroke="currentColor" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round">
         <path d="M10 6V44Q10 60 26 60" />
@@ -44,6 +44,22 @@ function ToutIciLogo() {
         <line x1="178.0" y1="-14.0" x2="178.0" y2="-18.5" />
         <line x1="185.1" y1="-11.1" x2="188.3" y2="-14.3" />
       </g>
+      {/* Slogan en arc (sourire) sous le logo */}
+      <defs>
+        <path id="tici-slogan-arc" d="M6 79Q126 101 246 79" />
+      </defs>
+      <text
+        fill="#8fd0ff"
+        fontSize="14.5"
+        fontWeight="600"
+        letterSpacing="1.2"
+        textAnchor="middle"
+        style={{ fontFamily: 'inherit' }}
+      >
+        <textPath href="#tici-slogan-arc" startOffset="50%">
+          Tout ici, tout de suite.
+        </textPath>
+      </text>
       <circle cx="178" cy="-4" r="7.5" fill="#ffc21a" />
       <path
         fill="#ff5a4d"
@@ -1293,9 +1309,6 @@ export default async function HomePage() {
               </span>
               {/* Titre masqué visuellement, gardé pour l’accessibilité et le référencement */}
               <h1 className="sr-only">ToutIci : Météo. Hockey. Maintenant.</h1>
-              <p className="mt-3 max-w-lg text-xl text-blue-50 sm:text-2xl">
-                <span className="font-semibold text-white">Tout ici, tout de suite.</span>
-              </p>
             </div>
             <HomeSearch />
           </div>
