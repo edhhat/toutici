@@ -21,7 +21,7 @@ function ToutIciLogo() {
       viewBox="-8 -22 268 88"
       role="img"
       aria-label="ToutIci"
-      className="h-auto w-52 text-white sm:w-64 lg:w-72"
+      className="h-auto w-28 text-white sm:w-36 lg:w-44"
     >
       <g fill="none" stroke="currentColor" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round">
         <path d="M10 6V44Q10 60 26 60" />
@@ -1180,28 +1180,105 @@ export default async function HomePage() {
         </a>
       )}
 
-      <div className="relative z-10 mx-auto w-full max-w-7xl px-4 pb-12 pt-3 sm:px-6 sm:pt-4">
-        {/* En-tête */}
-        <header className="flex items-center justify-between gap-4 pb-2">
-          <a href="/" aria-label="ToutIci, accueil">
-            <ToutIciLogo />
-          </a>
-          <nav aria-label="Navigation principale" className="flex items-center gap-1 text-sm font-medium">
-            <a href="/quebec" className="rounded-full px-4 py-2 text-blue-100 transition hover:bg-white/10 hover:text-white">
-              Québec
+      {/* En-tête à deux niveaux, inspiré des grands journaux */}
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#041030]/90 backdrop-blur-md">
+        {/* Niveau 1 : raccourcis, logo centré, date + bouton */}
+        <div className="mx-auto grid w-full max-w-7xl grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-1 sm:gap-3">
+            <a
+              href="/quebec"
+              className="flex flex-col items-center gap-1 rounded-xl px-2 py-1 text-xs font-medium text-blue-100 transition hover:text-white sm:px-3 sm:text-sm"
+            >
+              <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2ZM9 4v14M15 6v14" />
+              </svg>
+              Carte
             </a>
             <a
               href="/nhl"
-              className="flex items-center gap-2 rounded-full px-4 py-2 text-blue-100 transition hover:bg-white/10 hover:text-white"
+              className="relative flex flex-col items-center gap-1 rounded-xl px-2 py-1 text-xs font-medium text-blue-100 transition hover:text-white sm:px-3 sm:text-sm"
             >
+              <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <ellipse cx="12" cy="8" rx="8" ry="3" />
+                <path d="M4 8v5c0 1.7 3.6 3 8 3s8-1.3 8-3V8" />
+              </svg>
               LNH
-              {nhl && nhl.live > 0 && <span className="tici-pulse h-2 w-2 rounded-full bg-red-500" />}
+              {nhl && nhl.live > 0 && (
+                <span className="tici-pulse absolute right-1 top-0 h-2 w-2 rounded-full bg-red-500" />
+              )}
             </a>
+          </div>
+
+          <a href="/" aria-label="ToutIci, accueil" className="justify-self-center">
+            <ToutIciLogo />
+          </a>
+
+          <div className="flex items-center justify-end gap-3">
+            <span className="hidden text-sm font-medium text-blue-100 md:inline">{dateLabel}</span>
+            <a
+              href="/quebec"
+              className="rounded-md bg-[#ffc21a] px-3 py-2 text-sm font-bold text-[#041030] transition hover:bg-[#ffd04d] sm:px-5 sm:text-base"
+            >
+              Météo
+            </a>
+          </div>
+        </div>
+
+        {/* Niveau 2 : recherche + rubriques défilantes, onglet actif souligné */}
+        <div className="border-t border-white/10">
+          <nav
+            aria-label="Navigation principale"
+            className="mx-auto flex w-full max-w-7xl items-stretch gap-1 px-4 sm:px-6"
+          >
+            <a
+              href="#recherche"
+              aria-label="Rechercher une ville"
+              className="flex shrink-0 items-center gap-2 border-r border-white/10 py-3 pr-4 text-blue-100 transition hover:text-white"
+            >
+              <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" />
+              </svg>
+              <span className="hidden text-base font-semibold sm:inline">Recherche</span>
+            </a>
+            <ul className="flex min-w-0 flex-1 items-stretch gap-5 overflow-x-auto pl-3 text-[15px] font-semibold tracking-tight [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-7 sm:text-base">
+              {[
+                { href: '/', label: 'Accueil', active: true },
+                { href: '#quebec-direct', label: 'Le Québec en direct' },
+                { href: '#international', label: 'International' },
+                { href: '#monde-direct', label: 'Le monde en direct' },
+                { href: '#villes', label: 'Villes' },
+                { href: '/quebec', label: 'Météo Québec' },
+                { href: '/nhl', label: 'LNH' },
+              ].map((l) => (
+                <li key={l.label} className="shrink-0">
+                  <a
+                    href={l.href}
+                    aria-current={l.active ? 'page' : undefined}
+                    className={`relative flex h-full items-center whitespace-nowrap py-3 transition hover:text-white ${
+                      l.active ? 'text-white' : 'text-blue-100'
+                    }`}
+                  >
+                    {l.label}
+                    {l.active && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-0 bottom-0 h-[3px] rounded-full"
+                        style={{ background: ACCENT }}
+                      />
+                    )}
+                  </a>
+                </li>
+              ))}
+            </ul>
           </nav>
-        </header>
+        </div>
+      </header>
+
+      <div className="relative z-10 mx-auto w-full max-w-7xl px-4 pb-12 pt-5 sm:px-6 sm:pt-6">
 
         {/* Bandeau titre + recherche, avec les photos */}
-        <section className="relative mb-5" aria-label="Recherche">
+        <section id="recherche" className="relative mb-5 scroll-mt-32" aria-label="Recherche">
           {photos.length === 0 && (
             <div
               aria-hidden="true"
@@ -1228,7 +1305,7 @@ export default async function HomePage() {
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
           {/* Le Québec en direct */}
           {quebecNews.length > 0 && (
-            <section className={`${tile} lg:col-span-12`} aria-label="Le Québec en direct">
+            <section id="quebec-direct" className={`${tile} scroll-mt-32 lg:col-span-12`} aria-label="Le Québec en direct">
               <div className="flex items-center gap-3">
                 <span className="tici-pulse h-3 w-3 rounded-full bg-red-500" />
                 <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">
@@ -1280,7 +1357,7 @@ export default async function HomePage() {
 
           {/* Infos internationales */}
           {intlNews.length > 0 && (
-            <section className={`${tile} lg:col-span-12`} aria-label="Infos internationales">
+            <section id="international" className={`${tile} scroll-mt-32 lg:col-span-12`} aria-label="Infos internationales">
               <div className="flex items-center gap-3">
                 <span className="tici-pulse h-3 w-3 rounded-full bg-red-500" />
                 <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">
@@ -1331,7 +1408,7 @@ export default async function HomePage() {
           )}
 
           {/* Le monde en direct */}
-          <section className={`${tile} lg:col-span-8`} aria-label="Le monde en direct">
+          <section id="monde-direct" className={`${tile} scroll-mt-32 lg:col-span-8`} aria-label="Le monde en direct">
             <div className="flex items-center gap-3">
               <span className="tici-pulse h-3 w-3 rounded-full bg-red-500" />
               <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">Le monde en direct</h2>
@@ -1414,7 +1491,7 @@ export default async function HomePage() {
 
           {/* Villes du Québec : même taille pour toutes */}
           {tileList.length > 0 ? (
-            <section className={`${tile} lg:col-span-4`} aria-label="Météo des grandes villes du Québec">
+            <section id="villes" className={`${tile} scroll-mt-32 lg:col-span-4`} aria-label="Météo des grandes villes du Québec">
               <div className="flex items-center justify-between text-xs font-medium text-blue-200/80">
                 <span>Maintenant</span>
                 <span>Demain</span>
