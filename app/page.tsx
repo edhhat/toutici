@@ -660,22 +660,45 @@ function extractRssImage(block: string): string | null {
   return null;
 }
 
+/** Texte d'une balise simple, par indexOf (très peu coûteux, même sur de gros blocs) */
+function rssTag(block: string, tag: string): string {
+  let i = block.indexOf(`<${tag}>`);
+  if (i === -1) i = block.indexOf(`<${tag} `);
+  if (i === -1) return '';
+  const start = block.indexOf('>', i) + 1;
+  const end = block.indexOf(`</${tag}>`, start);
+  return end === -1 ? '' : block.slice(start, end);
+}
+
+/** Valeur d'un attribut dans la première balise trouvée (ex. enclosure url) */
+function rssAttr(block: string, tag: string, attr: string): string | null {
+  const i = block.indexOf(`<${tag}`);
+  if (i === -1) return null;
+  const tagEnd = block.indexOf('>', i);
+  if (tagEnd === -1) return null;
+  const head = block.slice(i, tagEnd);
+  const m = head.match(new RegExp(`${attr}=["']([^"']+)["']`, 'i'));
+  return m && /^https?:\/\//i.test(m[1]) ? m[1].replace(/&amp;/g, '&') : null;
+}
+
 function parseRssItems(xml: string, source: string, limit = 8): QuebecNewsItem[] {
   const items: QuebecNewsItem[] = [];
-  const itemRe = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
-  let m: RegExpExecArray | null;
+  let pos = 0;
 
-  while ((m = itemRe.exec(xml)) !== null && items.length < limit) {
-    const block = m[1];
-    const titleRaw = block.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1];
-    const linkRaw = block.match(/<link\b[^>]*>([\s\S]*?)<\/link>/i)?.[1];
-    const dateRaw = block.match(/<pubDate\b[^>]*>([\s\S]*?)<\/pubDate>/i)?.[1];
+  while (items.length < limit) {
+    const start = xml.indexOf('<item', pos);
+    if (start === -1) break;
+    const end = xml.indexOf('</item>', start);
+    if (end === -1) break;
+    pos = end + 7;
+    const block = xml.slice(start, end);
 
-    const title = titleRaw ? decodeXmlEntities(titleRaw) : '';
-    const url = linkRaw ? decodeXmlEntities(linkRaw) : '';
+    const title = decodeXmlEntities(rssTag(block, 'title'));
+    const url = decodeXmlEntities(rssTag(block, 'link'));
     if (!title || !url) continue;
 
     let timeLabel: string | null = null;
+    const dateRaw = rssTag(block, 'pubDate');
     if (dateRaw) {
       const d = new Date(dateRaw.trim());
       if (!Number.isNaN(d.getTime())) {
@@ -687,15 +710,36 @@ function parseRssItems(xml: string, source: string, limit = 8): QuebecNewsItem[]
       }
     }
 
-    items.push({
-      title,
-      url,
-      image: extractRssImage(block),
-      timeLabel,
-      source,
-    });
+    const image =
+      rssAttr(block, 'enclosure', 'url') ??
+      rssAttr(block, 'media:content', 'url') ??
+      rssAttr(block, 'media:thumbnail', 'url') ??
+      extractRssImage(block.slice(0, 6000));
+
+    items.push({ title, url, image, timeLabel, source });
   }
   return items;
+}
+
+/** Lit au plus `maxBytes` d'une réponse : inutile de télécharger/parser tout un flux de plusieurs centaines de Ko */
+async function readLimited(res: Response, maxBytes = 300_000): Promise<string> {
+  const reader = res.body?.getReader();
+  if (!reader) return (await res.text()).slice(0, maxBytes);
+  const dec = new TextDecoder();
+  let out = '';
+  let n = 0;
+  while (n < maxBytes) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    n += value.length;
+    out += dec.decode(value, { stream: true });
+  }
+  try {
+    await reader.cancel();
+  } catch {
+    /* ignoré */
+  }
+  return out;
 }
 
 async function fetchFeedItems(url: string, source: string, limit: number): Promise<QuebecNewsItem[]> {
@@ -705,7 +749,7 @@ async function fetchFeedItems(url: string, source: string, limit: number): Promi
       next: { revalidate: 300 },
     });
     if (!res.ok) return [];
-    return parseRssItems(await res.text(), source, limit);
+    return parseRssItems(await readLimited(res), source, limit);
   } catch {
     return [];
   }
@@ -753,8 +797,8 @@ async function getInternationalNews(): Promise<QuebecNewsItem[]> {
         next: { revalidate: 300 },
       });
       if (!res.ok) continue;
-      const xml = await res.text();
-      const items = parseRssItems(xml, feed.source, 20);
+      const xml = await readLimited(res);
+      const items = parseRssItems(xml, feed.source, 12);
       if (items.length > 0) return items;
     } catch {
       /* passe au flux suivant */
