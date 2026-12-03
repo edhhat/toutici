@@ -1,6 +1,5 @@
 // app/page.tsx
 import VisitorCounter from '@/components/VisitorCounter';
-import HomeSearch from './components/HomeSearch';
 import AutoRefresh from './components/AutoRefresh';
 import NhlTicker from './components/NhlTicker';
 import { getNhlSummary } from './lib/nhl';
@@ -953,24 +952,13 @@ export default async function HomePage() {
           </div>
         </div>
 
-        {/* Niveau 2 : recherche + rubriques défilantes, onglet actif souligné */}
+        {/* Niveau 2 : rubriques défilantes, onglet actif souligné */}
         <div className="border-t border-white/10">
           <nav
             aria-label="Navigation principale"
             className="mx-auto flex w-full max-w-7xl items-stretch gap-1 px-4 sm:px-6"
           >
-            <a
-              href="#recherche"
-              aria-label="Rechercher une ville"
-              className="flex shrink-0 items-center gap-2 border-r border-white/10 py-3 pr-4 text-blue-100 transition hover:text-white"
-            >
-              <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                <circle cx="11" cy="11" r="7" />
-                <path d="m20 20-3.5-3.5" />
-              </svg>
-              <span className="hidden text-base font-semibold sm:inline">Recherche</span>
-            </a>
-            <ul className="flex min-w-0 flex-1 items-stretch gap-5 overflow-x-auto pl-3 text-[15px] font-semibold tracking-tight [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-7 sm:text-base">
+            <ul className="flex min-w-0 flex-1 items-stretch gap-5 overflow-x-auto text-[15px] font-semibold tracking-tight [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-7 sm:text-base">
               {[
                 { href: '/', label: 'Accueil', active: true },
                 { href: '#quebec-direct', label: 'Le Québec en direct' },
@@ -1006,8 +994,8 @@ export default async function HomePage() {
 
       <div className="relative z-10 mx-auto w-full max-w-7xl px-4 pb-12 pt-5 sm:px-6 sm:pt-6">
 
-        {/* Bandeau titre + recherche, avec les photos */}
-        <section id="recherche" className="relative mb-5 scroll-mt-32" aria-label="Recherche">
+        {/* Titre de la page (masqué) */}
+        <section className="relative" aria-label="Accueil">
           {photos.length === 0 && (
             <div
               aria-hidden="true"
@@ -1015,16 +1003,8 @@ export default async function HomePage() {
               style={{ background: `radial-gradient(circle, ${ACCENT}33 0%, transparent 70%)` }}
             />
           )}
-          <div className="relative z-10 grid items-end gap-4 lg:grid-cols-2 lg:gap-12">
-            <div>
-              <span className="inline-block rounded-full border border-white/20 bg-[#041030]/50 px-5 py-2 text-base font-semibold text-blue-50 backdrop-blur sm:text-lg">
-                {dateLabel}
-              </span>
-              {/* Titre masqué visuellement, gardé pour l’accessibilité et le référencement */}
-              <h1 className="sr-only">ToutIci : Météo. Hockey. Maintenant.</h1>
-            </div>
-            <HomeSearch />
-          </div>
+          {/* Titre masqué visuellement, gardé pour l’accessibilité et le référencement */}
+          <h1 className="sr-only">ToutIci : Météo. Hockey. Maintenant.</h1>
         </section>
 
         {/* Grille bento */}
