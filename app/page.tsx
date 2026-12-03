@@ -739,9 +739,10 @@ async function getQuebecNews(): Promise<QuebecNewsItem[]> {
 
 /* ---------- Infos internationales (RSS) ---------- */
 async function getInternationalNews(): Promise<QuebecNewsItem[]> {
+  // TV5MONDE Info en premier ; les autres flux ne servent que de secours si celui-ci est vide ou en panne
   const feeds = [
+    { url: 'https://information.tv5monde.com/rsstaxo/354', source: 'TV5MONDE' },
     { url: 'https://ici.radio-canada.ca/info/rss/international/en-continu', source: 'Radio-Canada' },
-    { url: 'https://www.lemonde.fr/international/rss_full.xml', source: 'Le Monde' },
     { url: 'https://www.france24.com/fr/rss', source: 'France 24' },
   ];
 
