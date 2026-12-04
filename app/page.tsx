@@ -4,7 +4,6 @@ import AutoRefresh from './components/AutoRefresh';
 import NhlTicker from './components/NhlTicker';
 import { getNhlSummary } from './lib/nhl';
 import HeroPhotos, { type HeroPhoto } from './components/HeroPhotos';
-import type { NewsItem } from './components/WorldLive';
 
 export const runtime = 'edge';
 
@@ -364,265 +363,6 @@ async function getHeroPhotos(): Promise<HeroPhoto[]> {
   return getWikimediaPhotos(); // plan B : image du jour
 }
 
-/* ---------- Le monde en direct ---------- */
-const WIKI_HEADERS = { 'User-Agent': 'ToutIci/1.0 (https://toutici.ca)', Accept: 'application/json' };
-
-function stripHtmlText(s: string): string {
-  return s
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/&#0?39;/g, '’')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/\s+/g, ' ')
-    .replace(/\s+([,.;:)])/g, '$1')
-    .trim();
-}
-
-/* Actualités du jour : Portal:Current events de Wikipédia en anglais (texte CC BY-SA 4.0) */
-const CURRENT_EVENTS_PORTAL = 'https://en.wikipedia.org/wiki/Portal:Current_events';
-
-/** Texte brut d’un fragment HTML de Wikipédia (entités numériques comprises) */
-function currentEventsText(html: string): string {
-  return stripHtmlText(
-    html
-      .replace(/<sup[\s\S]*?<\/sup>/g, '')
-      .replace(/<style[\s\S]*?<\/style>/g, '')
-      .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>')
-  ).replace(/\(\s+/g, '(');
-}
-
-/** Extrait les éléments de liste « feuilles » (sans sous-liste) du HTML de la page du jour */
-function parseCurrentEvents(html: string): NewsItem[] {
-  const out: NewsItem[] = [];
-  const stack: { start: number; hasChild: boolean }[] = [];
-  const re = /<(\/?)(li|ul)\b[^>]*>/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(html)) !== null) {
-    const closing = m[1] === '/';
-    const tag = m[2];
-    if (tag === 'ul' && !closing && stack.length > 0) stack[stack.length - 1].hasChild = true;
-    if (tag === 'li' && !closing) stack.push({ start: m.index + m[0].length, hasChild: false });
-    if (tag === 'li' && closing) {
-      const li = stack.pop();
-      if (li && !li.hasChild) {
-        const frag = html.slice(li.start, m.index);
-        const text = currentEventsText(frag);
-        const href = frag.match(/<a\b[^>]*href="(\/wiki\/[^"#?]+)"/)?.[1];
-        if (text.length > 40) {
-          out.push({ text, url: href ? `https://en.wikipedia.org${href}` : CURRENT_EVENTS_PORTAL });
-        }
-      }
-    }
-  }
-  return out;
-}
-
-/* Traduction en français.
-   - Avec GOOGLE_TRANSLATE_API_KEY : API officielle Google Cloud Translation.
-   - Sans clé : points d’accès publics (Google Traduction non officiel, puis MyMemory en secours).
-   Chaque texte est traduit séparément ; un texte qui échoue reste en anglais. Cache mémoire. */
-const translationCache = new Map<string, { at: number; ttl: number; out: string[] }>();
-
-/* eslint-disable @typescript-eslint/no-explicit-any */
-async function translateOne(text: string): Promise<string | null> {
-  const q = encodeURIComponent(text);
-  const attempts: (() => Promise<string | null>)[] = [
-    // 1) Google Traduction, point d’accès public
-    async () => {
-      const r = await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=fr&dt=t&q=${q}`, {
-        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ToutIci/1.0)' },
-        signal: AbortSignal.timeout(3500),
-      });
-      if (!r.ok) return null;
-      const j: any = await r.json();
-      return (j?.[0] ?? []).map((seg: any) => String(seg?.[0] ?? '')).join('') || null;
-    },
-    // 2) Google Traduction, second point d’accès public
-    async () => {
-      const r = await fetch(
-        `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=en&tl=fr&q=${q}`,
-        { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ToutIci/1.0)' }, signal: AbortSignal.timeout(3500) }
-      );
-      if (!r.ok) return null;
-      const j: any = await r.json();
-      const first = Array.isArray(j) ? j[0] : null;
-      const t = Array.isArray(first) ? first[0] : first;
-      return typeof t === 'string' && t.trim() ? t : null;
-    },
-    // 3) MyMemory (limité à ~500 octets par requête)
-    async () => {
-      if (new TextEncoder().encode(text).length > 480) return null;
-      const r = await fetch(`https://api.mymemory.translated.net/get?q=${q}&langpair=en|fr`, {
-        signal: AbortSignal.timeout(3500),
-      });
-      if (!r.ok) return null;
-      const j: any = await r.json();
-      const t = j?.responseData?.translatedText;
-      return typeof t === 'string' && t.trim() && !/MYMEMORY WARNING/i.test(t) ? t : null;
-    },
-  ];
-  for (const attempt of attempts) {
-    try {
-      const out = await attempt();
-      if (out) return out;
-    } catch {
-      /* on passe au service suivant */
-    }
-  }
-  return null;
-}
-
-async function translateOfficial(texts: string[], apiKey: string): Promise<(string | null)[]> {
-  try {
-    const res = await fetch(
-      `https://translation.googleapis.com/language/translate/v2?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ q: texts, source: 'en', target: 'fr', format: 'text' }),
-        signal: AbortSignal.timeout(9000),
-      }
-    );
-    if (!res.ok) return texts.map(() => null);
-    const j: any = await res.json();
-    const tr: any[] = j?.data?.translations ?? [];
-    return texts.map((_, i) => {
-      const t = tr[i]?.translatedText;
-      return typeof t === 'string' && t.trim() ? t : null;
-    });
-  } catch {
-    return texts.map(() => null);
-  }
-}
-/* eslint-enable @typescript-eslint/no-explicit-any */
-
-/** Renvoie les textes traduits (ou l’original en cas d’échec), ou null si rien n’a pu être traduit */
-async function translateToFrench(texts: string[]): Promise<string[] | null> {
-  if (texts.length === 0) return null;
-
-  const cacheKey = texts.join('\u0001');
-  const hit = translationCache.get(cacheKey);
-  if (hit && Date.now() - hit.at < hit.ttl) return hit.out;
-
-  const apiKey = process.env.GOOGLE_TRANSLATE_API_KEY;
-  let results: (string | null)[];
-  if (apiKey) {
-    results = await translateOfficial(texts, apiKey);
-  } else {
-    results = [];
-    for (let i = 0; i < texts.length; i += 4) {
-      const batch = await Promise.all(texts.slice(i, i + 4).map(translateOne));
-      results.push(...batch);
-    }
-  }
-
-  const okCount = results.filter((r) => r !== null).length;
-  if (okCount === 0) return null;
-  const out = results.map((r, i) => r ?? texts[i]);
-  translationCache.set(cacheKey, { at: Date.now(), ttl: okCount === texts.length ? 3_600_000 : 180_000, out });
-  return out;
-}
-
-/* « Topics in the news » (sujets chauds) : modèle {{In the news}} de Wikipédia en anglais */
-async function getHotTopics(): Promise<NewsItem[]> {
-  try {
-    const res = await fetch(
-      `https://en.wikipedia.org/w/api.php?action=parse&text=${encodeURIComponent('{{In the news}}')}&contentmodel=wikitext&title=Main_Page&prop=text&format=json&formatversion=2`,
-      { headers: WIKI_HEADERS, next: { revalidate: 600 } }
-    );
-    if (!res.ok) return [];
-    /* eslint-disable @typescript-eslint/no-explicit-any */
-    const json: any = await res.json();
-    /* eslint-enable @typescript-eslint/no-explicit-any */
-    return parseCurrentEvents(String(json?.parse?.text ?? ''))
-      .map((n) => ({
-        ...n,
-        // retire les mentions de photo : « (pictured) », « (leader X pictured) »
-        text: n.text.replace(/\s*\([^()]*\bpictured\b[^()]*\)/gi, '').replace(/\s+([,.;:])/g, '$1'),
-      }))
-      .slice(0, 4);
-  } catch {
-    return [];
-  }
-}
-
-interface WorldNews {
-  /** Sujets chauds, affichés au-dessus */
-  hot: NewsItem[];
-  items: NewsItem[];
-  /** Ex. « 14 h 32 » (ou « 28 nov. à 14 h 32 » si la page n’est pas celle d’aujourd’hui) */
-  updatedLabel: string | null;
-  /** true si les textes ont été traduits en français */
-  translated: boolean;
-}
-
-async function getWorldNews(): Promise<WorldNews> {
-  const hot = await getHotTopics();
-  const tzOpts = { timeZone: 'America/Toronto' } as const;
-  for (const back of [0, 1, 2]) {
-    try {
-      const d = new Date(Date.now() - back * 86_400_000);
-      const parts = new Intl.DateTimeFormat('en-US', {
-        ...tzOpts,
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-      }).formatToParts(d);
-      const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
-      const page = `Portal:Current_events/${get('year')}_${get('month')}_${get('day')}`;
-      const base = 'https://en.wikipedia.org/w/api.php';
-
-      /* eslint-disable @typescript-eslint/no-explicit-any */
-      const [res, revRes] = await Promise.all([
-        fetch(`${base}?action=parse&page=${encodeURIComponent(page)}&prop=text&format=json&formatversion=2&redirects=1`, {
-          headers: WIKI_HEADERS,
-          next: { revalidate: 600 },
-        }),
-        fetch(
-          `${base}?action=query&prop=revisions&rvprop=timestamp&titles=${encodeURIComponent(page)}&format=json&formatversion=2&redirects=1`,
-          { headers: WIKI_HEADERS, next: { revalidate: 600 } }
-        ),
-      ]);
-      if (!res.ok) continue;
-      const json: any = await res.json();
-      const items = parseCurrentEvents(String(json?.parse?.text ?? '')).slice(0, 8);
-      if (items.length === 0) continue;
-
-      let updatedLabel: string | null = null;
-      try {
-        if (revRes.ok) {
-          const rj: any = await revRes.json();
-          const ts: string | undefined = rj?.query?.pages?.[0]?.revisions?.[0]?.timestamp;
-          if (ts) {
-            const t = new Date(ts);
-            const hm = new Intl.DateTimeFormat('fr-CA', { ...tzOpts, hour: 'numeric', minute: '2-digit' }).format(t);
-            const dayKey = (x: Date) => new Intl.DateTimeFormat('en-CA', tzOpts).format(x);
-            updatedLabel =
-              dayKey(t) === dayKey(new Date())
-                ? hm
-                : `${new Intl.DateTimeFormat('fr-CA', { ...tzOpts, day: 'numeric', month: 'short' }).format(t)} à ${hm}`;
-          }
-        }
-      } catch {
-        /* l’heure est facultative */
-      }
-      /* eslint-enable @typescript-eslint/no-explicit-any */
-      const fr = await translateToFrench([...hot, ...items].map((n) => n.text));
-      if (fr) {
-        const tr = (list: NewsItem[], offset: number) => list.map((n, i) => ({ ...n, text: fr[offset + i] }));
-        return { hot: tr(hot, 0), items: tr(items, hot.length), updatedLabel, translated: true };
-      }
-      return { hot, items, updatedLabel, translated: false };
-    } catch {
-      /* on essaie la veille */
-    }
-  }
-  return { hot, items: [], updatedLabel: null, translated: false };
-}
-
 /* ---------- Le Québec en direct (RSS Radio-Canada / La Presse) ---------- */
 interface QuebecNewsItem {
   title: string;
@@ -755,32 +495,6 @@ async function fetchFeedItems(url: string, source: string, limit: number): Promi
   }
 }
 
-/** Québec + Canada seulement (pas d’international) */
-async function getQuebecNews(): Promise<QuebecNewsItem[]> {
-  const [quebec, canada] = await Promise.all([
-    fetchFeedItems('https://ici.radio-canada.ca/info/rss/regions/quebec/en-continu', 'Radio-Canada', 12),
-    fetchFeedItems('https://ici.radio-canada.ca/info/rss/canada/en-continu', 'Radio-Canada', 12),
-  ]);
-
-  let base = quebec;
-  if (base.length === 0 && canada.length === 0) {
-    base = await fetchFeedItems('https://www.lapresse.ca/actualites/rss', 'La Presse', 12);
-  }
-
-  /* On alterne Québec / Canada, sans doublons */
-  const seen = new Set<string>();
-  const merged: QuebecNewsItem[] = [];
-  const max = Math.max(base.length, canada.length);
-  for (let k = 0; k < max && merged.length < 8; k++) {
-    for (const it of [base[k], canada[k]]) {
-      if (!it || seen.has(it.url) || merged.length >= 8) continue;
-      seen.add(it.url);
-      merged.push(it);
-    }
-  }
-  return merged;
-}
-
 /* ---------- Infos internationales (RSS) ---------- */
 async function getInternationalNews(): Promise<QuebecNewsItem[]> {
   // TV5MONDE Info en premier ; les autres flux ne servent que de secours si celui-ci est vide ou en panne
@@ -856,35 +570,15 @@ export default async function HomePage() {
   const apiKey =
     process.env.OPENWEATHER_API_KEY || process.env.NEXT_PUBLIC_OPENWEATHER_API_KEY;
 
-  const [cities, tileCities, nhl, photos, newsData, quebecNews, intlNewsAll] = await Promise.all([
+  const [cities, tileCities, nhl, photos, intlNews] = await Promise.all([
     getCitiesNow(apiKey),
     getCitiesNow(apiKey, TILE_CITIES, true),
     getNhlSummary(),
     getHeroPhotos(),
-    getWorldNews(),
-    getQuebecNews(),
-    getInternationalNews(),
+    getInternationalNews().then((n) => n.slice(0, 8)),
   ]);
 
   const tileList = tileCities;
-  const news = newsData.items;
-
-  /* Retire des infos internationales ce qui est déjà dans « Le Québec en direct » */
-  const normTitle = (t: string) =>
-    t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
-  const seenUrls = new Set(quebecNews.map((n) => n.url.split('?')[0]));
-  const seenTitles = new Set(quebecNews.map((n) => normTitle(n.title)));
-  const intlNews = intlNewsAll
-    .filter((n) => {
-      const u = n.url.split('?')[0];
-      const t = normTitle(n.title);
-      if (seenUrls.has(u) || seenTitles.has(t)) return false;
-      seenUrls.add(u);
-      seenTitles.add(t);
-      return true;
-    })
-    .slice(0, 8);
-
   const now = new Date();
   const dateLong = new Intl.DateTimeFormat('fr-CA', {
     weekday: 'long',
@@ -1006,9 +700,7 @@ export default async function HomePage() {
             <ul className="flex min-w-0 flex-1 items-stretch gap-5 overflow-x-auto text-[15px] font-semibold tracking-tight [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-7 sm:text-base">
               {[
                 { href: '/', label: 'Accueil', active: true },
-                { href: '#quebec-direct', label: 'Le Québec en direct' },
                 { href: '#international', label: 'International' },
-                { href: '#monde-direct', label: 'Le monde en direct' },
                 { href: '#villes', label: 'Villes' },
                 { href: '/quebec', label: 'Météo Québec' },
                 { href: '/nhl', label: 'LNH' },
@@ -1054,58 +746,6 @@ export default async function HomePage() {
 
         {/* Grille bento */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          {/* Le Québec en direct */}
-          {quebecNews.length > 0 && (
-            <section id="quebec-direct" className={`${tile} scroll-mt-32 lg:col-span-12`} aria-label="Le Québec en direct">
-              <div className="flex items-center gap-3">
-                <span className="tici-pulse h-3 w-3 rounded-full bg-red-500" />
-                <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-                  Le Québec en direct
-                </h2>
-                <span className="ml-auto text-xs text-blue-200/70 sm:text-sm">
-                  {quebecNews[0].source}
-                </span>
-              </div>
-
-              <ul className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
-                {quebecNews.map((item, i) => (
-                  <li key={item.url + i}>
-                    <a
-                      href={item.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="group flex items-center gap-4 rounded-2xl border border-white/10 bg-white/5 p-3 transition hover:border-[#8fd0ff]/50 hover:bg-white/10"
-                    >
-                      {item.image && (
-                        /* eslint-disable-next-line @next/next/no-img-element */
-                        <img
-                          src={item.image}
-                          alt=""
-                          loading="lazy"
-                          referrerPolicy="no-referrer"
-                          className="h-20 w-28 shrink-0 rounded-xl bg-white/5 object-cover"
-                        />
-                      )}
-                      <div className="min-w-0 flex-1">
-                        {item.timeLabel && (
-                          <span
-                            className="mb-1 block text-xs font-semibold tabular-nums"
-                            style={{ color: ACCENT }}
-                          >
-                            {item.timeLabel}
-                          </span>
-                        )}
-                        <span className="line-clamp-3 text-sm font-medium leading-snug transition group-hover:text-[#8fd0ff] sm:text-base">
-                          {item.title}
-                        </span>
-                      </div>
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
           {/* Infos internationales */}
           {intlNews.length > 0 && (
             <section id="international" className={`${tile} scroll-mt-32 lg:col-span-12`} aria-label="Infos internationales">
@@ -1158,91 +798,9 @@ export default async function HomePage() {
             </section>
           )}
 
-          {/* Le monde en direct */}
-          <section id="monde-direct" className={`${tile} scroll-mt-32 lg:col-span-8`} aria-label="Le monde en direct">
-            <div className="flex items-center gap-3">
-              <span className="tici-pulse h-3 w-3 rounded-full bg-red-500" />
-              <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">Le monde en direct</h2>
-              {newsData.updatedLabel && (
-                <span className="ml-auto whitespace-nowrap text-xs text-blue-200/70 sm:text-sm">
-                  Mis à jour {newsData.updatedLabel.includes('à') ? 'le ' : 'à '}
-                  {newsData.updatedLabel}
-                </span>
-              )}
-            </div>
-            {newsData.hot.length > 0 && (
-              <div className="mt-6 rounded-2xl border border-white/15 bg-white/5 p-4 sm:p-5">
-                <span className="text-xs font-bold uppercase tracking-wider" style={{ color: ACCENT }}>
-                  Sujets chauds
-                </span>
-                <ul className="mt-3 space-y-3">
-                  {newsData.hot.map((n, i) => (
-                    <li key={n.url + i}>
-                      <a
-                        href={n.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex gap-3 text-base font-medium leading-snug transition hover:text-[#8fd0ff] sm:text-lg"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className="mt-2 h-2 w-2 shrink-0 rounded-full"
-                          style={{ background: ACCENT }}
-                        />
-                        <span lang={newsData.translated ? 'fr' : 'en'}>{n.text}</span>
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {news.length > 0 ? (
-              <ol className="mt-6 divide-y divide-white/10">
-                {news.map((n, i) => (
-                  <li key={n.url + i}>
-                    <a
-                      href={n.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex gap-4 py-3 text-base leading-snug transition hover:text-[#8fd0ff]"
-                    >
-                      <span className="w-6 shrink-0 text-sm tabular-nums text-blue-200/60">
-                        {String(i + 1).padStart(2, '0')}
-                      </span>
-                      <span lang={newsData.translated ? 'fr' : 'en'}>{n.text}</span>
-                    </a>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              newsData.hot.length === 0 && <p className="mt-6 text-blue-200/80">Aucune actualité pour le moment.</p>
-            )}
-            <p className="mt-5 text-xs text-blue-200/60">
-              Source :{' '}
-              <a
-                href="https://en.wikipedia.org/wiki/Portal:Current_events"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline hover:text-white"
-              >
-                Wikipedia, Portal: Current events
-              </a>{' '}
-              ({newsData.translated ? 'anglais, traduit automatiquement' : 'anglais'}), texte sous licence{' '}
-              <a
-                href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline hover:text-white"
-              >
-                CC BY-SA 4.0
-              </a>
-              . Chaque ligne mène à l’article.
-            </p>
-          </section>
-
           {/* Villes du Québec : même taille pour toutes */}
           {tileList.length > 0 ? (
-            <section id="villes" className={`${tile} scroll-mt-32 lg:col-span-4`} aria-label="Météo des grandes villes du Québec">
+            <section id="villes" className={`${tile} scroll-mt-32 lg:col-span-12`} aria-label="Météo des grandes villes du Québec">
               <div className="flex items-center justify-between text-xs font-medium text-blue-200/80">
                 <span>Maintenant</span>
                 <span>Demain</span>
@@ -1292,7 +850,7 @@ export default async function HomePage() {
               </ul>
             </section>
           ) : (
-            <div className={`${tile} flex items-center lg:col-span-4`}>
+            <div className={`${tile} flex items-center lg:col-span-12`}>
               <p className="text-blue-200/80">Cherche une ville pour voir sa météo.</p>
             </div>
           )}
@@ -1380,12 +938,8 @@ export default async function HomePage() {
             </a>
             {' · '}Hockey : LNH (site non affilié à la LNH)
             {' · '}Actualités :{' '}
-            <a href="https://ici.radio-canada.ca" target="_blank" rel="noopener noreferrer" className="underline hover:text-white">
-              Radio-Canada
-            </a>
-            {', '}
-            <a href="https://fr.wikipedia.org" target="_blank" rel="noopener noreferrer" className="underline hover:text-white">
-              Wikipédia
+            <a href="https://information.tv5monde.com" target="_blank" rel="noopener noreferrer" className="underline hover:text-white">
+              TV5MONDE
             </a>
             {' · '}Séismes :{' '}
             <a href="https://earthquake.usgs.gov" target="_blank" rel="noopener noreferrer" className="underline hover:text-white">
