@@ -495,30 +495,13 @@ async function fetchFeedItems(url: string, source: string, limit: number): Promi
   }
 }
 
-/* ---------- Infos internationales (RSS) ---------- */
-async function getInternationalNews(): Promise<QuebecNewsItem[]> {
-  // TV5MONDE Info en premier ; les autres flux ne servent que de secours si celui-ci est vide ou en panne
-  const feeds = [
-    { url: 'https://information.tv5monde.com/rsstaxo/354', source: 'TV5MONDE' },
-    { url: 'https://ici.radio-canada.ca/info/rss/international/en-continu', source: 'Radio-Canada' },
-    { url: 'https://www.france24.com/fr/rss', source: 'France 24' },
-  ];
-
-  for (const feed of feeds) {
-    try {
-      const res = await fetch(feed.url, {
-        headers: { 'User-Agent': 'ToutIci/1.0 (https://toutici.ca)' },
-        next: { revalidate: 300 },
-      });
-      if (!res.ok) continue;
-      const xml = await readLimited(res);
-      const items = parseRssItems(xml, feed.source, 12);
-      if (items.length > 0) return items;
-    } catch {
-      /* passe au flux suivant */
-    }
-  }
-  return [];
+/* ---------- Le Québec en direct (RSS Radio-Canada) ---------- */
+async function getQuebecNews(): Promise<QuebecNewsItem[]> {
+  return fetchFeedItems(
+    'https://ici.radio-canada.ca/info/rss/regions/quebec/en-continu',
+    'Radio-Canada',
+    8
+  );
 }
 
 /* ---------- Style ---------- */
@@ -570,23 +553,16 @@ export default async function HomePage() {
   const apiKey =
     process.env.OPENWEATHER_API_KEY || process.env.NEXT_PUBLIC_OPENWEATHER_API_KEY;
 
-  const [cities, tileCities, nhl, photos, intlNews] = await Promise.all([
+  const [cities, tileCities, nhl, photos, quebecNews] = await Promise.all([
     getCitiesNow(apiKey),
     getCitiesNow(apiKey, TILE_CITIES, true),
     getNhlSummary(),
     getHeroPhotos(),
-    getInternationalNews().then((n) => n.slice(0, 8)),
+    getQuebecNews(),
   ]);
 
   const tileList = tileCities;
   const now = new Date();
-  const dateLong = new Intl.DateTimeFormat('fr-CA', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    timeZone: 'America/Toronto',
-  }).format(now);
-  const dateLabel = dateLong.charAt(0).toUpperCase() + dateLong.slice(1);
 
   const fmtTemp = (n: number) => `${n}°`;
 
@@ -681,7 +657,6 @@ export default async function HomePage() {
           </a>
 
           <div className="flex items-center justify-end gap-3">
-            <span className="hidden text-sm font-medium text-blue-100 md:inline">{dateLabel}</span>
             <a
               href="/quebec"
               className="rounded-md bg-[#ffc21a] px-3 py-2 text-sm font-bold text-[#041030] transition hover:bg-[#ffd04d] sm:px-5 sm:text-base"
@@ -700,7 +675,7 @@ export default async function HomePage() {
             <ul className="flex min-w-0 flex-1 items-stretch gap-5 overflow-x-auto text-[15px] font-semibold tracking-tight [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-7 sm:text-base">
               {[
                 { href: '/', label: 'Accueil', active: true },
-                { href: '#international', label: 'International' },
+                { href: '#direct', label: 'Québec en direct' },
                 { href: '#villes', label: 'Villes' },
                 { href: '/quebec', label: 'Météo Québec' },
                 { href: '/nhl', label: 'LNH' },
@@ -746,21 +721,21 @@ export default async function HomePage() {
 
         {/* Grille bento */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          {/* Infos internationales */}
-          {intlNews.length > 0 && (
-            <section id="international" className={`${tile} scroll-mt-32 lg:col-span-12`} aria-label="Infos internationales">
+          {/* Le Québec en direct */}
+          {quebecNews.length > 0 && (
+            <section id="direct" className={`${tile} scroll-mt-32 lg:col-span-12`} aria-label="Le Québec en direct">
               <div className="flex items-center gap-3">
                 <span className="tici-pulse h-3 w-3 rounded-full bg-red-500" />
                 <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-                  Infos internationales
+                  Le Québec en direct
                 </h2>
                 <span className="ml-auto text-xs text-blue-200/70 sm:text-sm">
-                  {intlNews[0].source}
+                  {quebecNews[0].source}
                 </span>
               </div>
 
               <ul className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
-                {intlNews.map((item, i) => (
+                {quebecNews.map((item, i) => (
                   <li key={item.url + i}>
                     <a
                       href={item.url}
@@ -938,8 +913,8 @@ export default async function HomePage() {
             </a>
             {' · '}Hockey : LNH (site non affilié à la LNH)
             {' · '}Actualités :{' '}
-            <a href="https://information.tv5monde.com" target="_blank" rel="noopener noreferrer" className="underline hover:text-white">
-              TV5MONDE
+            <a href="https://ici.radio-canada.ca" target="_blank" rel="noopener noreferrer" className="underline hover:text-white">
+              Radio-Canada
             </a>
             {' · '}Séismes :{' '}
             <a href="https://earthquake.usgs.gov" target="_blank" rel="noopener noreferrer" className="underline hover:text-white">
