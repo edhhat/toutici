@@ -592,18 +592,9 @@ export default async function HomePage() {
 
       {/* En-tête à deux niveaux, inspiré des grands journaux */}
       <header className="sticky top-0 z-40 border-b border-white/10 bg-[#041030]/90 backdrop-blur-md">
-        {/* Niveau 1 : raccourcis, logo centré, date + bouton */}
+        {/* Niveau 1 : raccourcis et logo centré */}
         <div className="mx-auto grid w-full max-w-7xl grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-1 sm:gap-3">
-            <a
-              href="/quebec"
-              className="flex flex-col items-center gap-1 rounded-xl px-2 py-1 text-xs font-medium text-blue-100 transition hover:text-white sm:px-3 sm:text-sm"
-            >
-              <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2ZM9 4v14M15 6v14" />
-              </svg>
-              Carte
-            </a>
             <a
               href="/nhl"
               className="relative flex flex-col items-center gap-1 rounded-xl px-2 py-1 text-xs font-medium text-blue-100 transition hover:text-white sm:px-3 sm:text-sm"
@@ -623,14 +614,8 @@ export default async function HomePage() {
             <ToutIciLogo />
           </a>
 
-          <div className="flex items-center justify-end gap-3">
-            <a
-              href="/quebec"
-              className="rounded-md bg-[#ffc21a] px-3 py-2 text-sm font-bold text-[#041030] transition hover:bg-[#ffd04d] sm:px-5 sm:text-base"
-            >
-              Météo
-            </a>
-          </div>
+          {/* Colonne vide : garde le logo centré */}
+          <div aria-hidden="true" />
         </div>
 
         {/* Niveau 2 : rubriques défilantes, onglet actif souligné */}
@@ -644,7 +629,7 @@ export default async function HomePage() {
                 { href: '/', label: 'Accueil', active: true },
                 { href: '#direct', label: 'Québec en direct' },
                 { href: '#villes', label: 'Villes' },
-                { href: '/quebec', label: 'Météo Québec' },
+                { href: '/quebec', label: 'Météo' },
                 { href: '/nhl', label: 'LNH' },
               ].map((l) => (
                 <li key={l.label} className="shrink-0">
