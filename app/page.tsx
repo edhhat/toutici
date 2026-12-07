@@ -516,6 +516,43 @@ const HOME_CSS = `
 
 const tile =
   'relative overflow-hidden rounded-[28px] border border-white/15 bg-[#0b2350]/85 p-6 backdrop-blur-md sm:p-8';
+/** Petites icônes des onglets du menu */
+function NavIcon({ name }: { name: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="h-[18px] w-[18px] shrink-0"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {name === 'home' && <path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1Z" />}
+      {name === 'live' && (
+        <>
+          <circle cx="12" cy="12" r="2" />
+          <path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2" />
+        </>
+      )}
+      {name === 'cities' && (
+        <>
+          <path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11Z" />
+          <circle cx="12" cy="10" r="2.5" />
+        </>
+      )}
+      {name === 'weather' && <path d="M7 18a4 4 0 0 1-.5-7.97A5.5 5.5 0 0 1 17 9.5a4.25 4.25 0 0 1 .5 8.5H7Z" />}
+      {name === 'nhl' && (
+        <>
+          <ellipse cx="12" cy="8" rx="8" ry="3" />
+          <path d="M4 8v5c0 1.7 3.6 3 8 3s8-1.3 8-3V8" />
+        </>
+      )}
+    </svg>
+  );
+}
+
 export default async function HomePage() {
   const apiKey =
     process.env.OPENWEATHER_API_KEY || process.env.NEXT_PUBLIC_OPENWEATHER_API_KEY;
@@ -592,30 +629,11 @@ export default async function HomePage() {
 
       {/* En-tête à deux niveaux, inspiré des grands journaux */}
       <header className="sticky top-0 z-40 border-b border-white/10 bg-[#041030]/90 backdrop-blur-md">
-        {/* Niveau 1 : raccourcis et logo centré */}
-        <div className="mx-auto grid w-full max-w-7xl grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-1 sm:gap-3">
-            <a
-              href="/nhl"
-              className="relative flex flex-col items-center gap-1 rounded-xl px-2 py-1 text-xs font-medium text-blue-100 transition hover:text-white sm:px-3 sm:text-sm"
-            >
-              <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <ellipse cx="12" cy="8" rx="8" ry="3" />
-                <path d="M4 8v5c0 1.7 3.6 3 8 3s8-1.3 8-3V8" />
-              </svg>
-              LNH
-              {nhl && nhl.live > 0 && (
-                <span className="tici-pulse absolute right-1 top-0 h-2 w-2 rounded-full bg-red-500" />
-              )}
-            </a>
-          </div>
-
-          <a href="/" aria-label="ToutIci, accueil" className="justify-self-center">
+        {/* Niveau 1 : logo centré */}
+        <div className="mx-auto flex w-full max-w-7xl items-center justify-center px-4 py-3 sm:px-6">
+          <a href="/" aria-label="ToutIci, accueil">
             <ToutIciLogo />
           </a>
-
-          {/* Colonne vide : garde le logo centré */}
-          <div aria-hidden="true" />
         </div>
 
         {/* Niveau 2 : rubriques défilantes, onglet actif souligné */}
@@ -626,20 +644,26 @@ export default async function HomePage() {
           >
             <ul className="flex min-w-0 flex-1 items-stretch gap-5 overflow-x-auto text-[15px] font-semibold tracking-tight [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-7 sm:text-base">
               {[
-                { href: '/', label: 'Accueil', active: true },
-                { href: '#direct', label: 'Québec en direct' },
-                { href: '#villes', label: 'Villes' },
-                { href: '/quebec', label: 'Météo' },
-                { href: '/nhl', label: 'LNH' },
+                { href: '/', label: 'Accueil', icon: 'home', active: true },
+                { href: '#direct', label: 'Québec en direct', icon: 'live' },
+                { href: '#villes', label: 'Villes', icon: 'cities' },
+                { href: '/quebec', label: 'Météo', icon: 'weather' },
+                { href: '/nhl', label: 'LNH', icon: 'nhl' },
               ].map((l) => (
                 <li key={l.label} className="shrink-0">
                   <a
                     href={l.href}
                     aria-current={l.active ? 'page' : undefined}
-                    className={`relative flex h-full items-center whitespace-nowrap py-3 transition hover:text-white ${
+                    className={`relative flex h-full items-center gap-2 whitespace-nowrap py-3 transition hover:text-white ${
                       l.active ? 'text-white' : 'text-blue-100'
                     }`}
                   >
+                    <span className="relative flex">
+                      <NavIcon name={l.icon} />
+                      {l.icon === 'nhl' && nhl && nhl.live > 0 && (
+                        <span className="tici-pulse absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-red-500" />
+                      )}
+                    </span>
                     {l.label}
                     {l.active && (
                       <span
