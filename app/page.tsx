@@ -112,14 +112,6 @@ const TILE_CITIES = [
   { name: 'Saguenay', q: 'Saguenay,CA', lat: 48.43, lon: -71.07 },
 ];
 
-/** Points décoratifs supplémentaires pour dessiner le Québec sur la carte */
-const MAP_EXTRA_DOTS: [number, number][] = [
-  [62.2, -75.64], [61.6, -71.95], [60.02, -70.03], [58.45, -78.1], [58.1, -68.4],
-  [55.28, -77.77], [54.8, -66.82], [51.42, -57.12], [50.23, -63.6], [50.2, -66.38],
-  [49.22, -68.15], [48.85, -67.53], [48.83, -64.48], [50.42, -73.87], [49.75, -77.63],
-  [48.1, -77.78], [48.24, -79.02], [48.45, -68.52],
-];
-
 interface CityNow {
   name: string;
   lat: number;
@@ -524,31 +516,6 @@ const HOME_CSS = `
 
 const tile =
   'relative overflow-hidden rounded-[28px] border border-white/15 bg-[#0b2350]/85 p-6 backdrop-blur-md sm:p-8';
-const tileLink = `${tile} group block transition duration-300 hover:border-[#8fd0ff]/70 hover:bg-[#123674]/90`;
-
-function Arrow() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      className="h-5 w-5 transition group-hover:translate-x-1"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M5 12h14M13 6l6 6-6 6" />
-    </svg>
-  );
-}
-
-/* Projection simple lat/lon -> SVG (cadre du Québec) */
-const MAP_W = 300;
-const MAP_H = 330;
-const px = (lon: number) => ((lon + 80) / 24) * MAP_W;
-const py = (lat: number) => ((62.5 - lat) / 18.5) * MAP_H;
-
 export default async function HomePage() {
   const apiKey =
     process.env.OPENWEATHER_API_KEY || process.env.NEXT_PUBLIC_OPENWEATHER_API_KEY;
@@ -829,64 +796,6 @@ export default async function HomePage() {
               <p className="text-blue-200/80">Cherche une ville pour voir sa météo.</p>
             </div>
           )}
-
-          {/* Carte du Québec */}
-          <a href="/quebec" className={`${tileLink} lg:col-span-12`}>
-            <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
-              <div className="flex-1">
-                <span className="text-sm font-medium text-blue-200/80">Carte météo</span>
-                <h2 className="mt-2 text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
-                  Tout le Québec
-                  <br />
-                  en un coup d’œil.
-                </h2>
-                <p className="mt-3 max-w-sm text-sm text-blue-200/80">
-                  Températures min et max de Montréal jusqu’au Nunavik, pour aujourd’hui et les
-                  4 prochains jours.
-                </p>
-                <span className="mt-6 inline-flex items-center gap-2 text-sm font-semibold" style={{ color: ACCENT }}>
-                  Ouvrir la carte <Arrow />
-                </span>
-              </div>
-
-              <svg
-                viewBox={`0 0 ${MAP_W} ${MAP_H}`}
-                className="mx-auto h-56 w-auto shrink-0 sm:h-64"
-                role="img"
-                aria-label="Carte stylisée du Québec avec les températures de Montréal, Québec et Saguenay"
-              >
-                {MAP_EXTRA_DOTS.map(([lat, lon]) => (
-                  <circle key={`${lat}-${lon}`} cx={px(lon)} cy={py(lat)} r="3" fill="#3b5fa0" />
-                ))}
-                {HOME_CITIES.filter((c) => !['Laval', 'Longueuil'].includes(c.name)).map((c) => (
-                  <circle key={c.name} cx={px(c.lon)} cy={py(c.lat)} r="4" fill="#7fa6e0" />
-                ))}
-                {cities
-                  .filter((c) => ['Montréal', 'Québec', 'Saguenay'].includes(c.name))
-                  .map((c) => {
-                    const x = px(c.lon);
-                    const y = py(c.lat);
-                    const left = c.name === 'Montréal';
-                    return (
-                      <g key={c.name}>
-                        <circle cx={x} cy={y} r="5" fill={ACCENT} className="tici-ping" />
-                        <circle cx={x} cy={y} r="5" fill={ACCENT} />
-                        <text
-                          x={left ? x - 11 : x + 11}
-                          y={y + 4}
-                          textAnchor={left ? 'end' : 'start'}
-                          fontSize="13"
-                          fontWeight="600"
-                          fill="#fafafa"
-                        >
-                          {c.name} {fmtTemp(c.temp)}
-                        </text>
-                      </g>
-                    );
-                  })}
-              </svg>
-            </div>
-          </a>
         </div>
 
         {/* Pied de page */}
