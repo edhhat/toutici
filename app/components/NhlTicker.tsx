@@ -108,10 +108,11 @@ export default function NhlTicker({ initial }: { initial: NhlSummary | null }) {
 
     const load = async () => {
       try {
-        const res = await fetch('/api/nhl', { cache: 'no-store' });
+        const res = await fetch('/api/nhl?summary=1', { cache: 'no-store' });
         if (res.ok) {
           const data: NhlSummary | null = await res.json();
-          if (!stopped && data) setNhl(data);
+          // on ignore toute réponse qui n'a pas la forme attendue (évite un plantage de la page)
+          if (!stopped && data && Array.isArray(data.liveGames) && Array.isArray(data.results)) setNhl(data);
         }
       } catch {
         /* on garde les dernières données affichées */
